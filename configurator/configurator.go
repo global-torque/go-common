@@ -65,24 +65,27 @@ func NewConfigurator(configs ...Configuration) *Configurator {
 func (c *Configurator) Set(key string, conf any) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	c.configMap[key] = config{conf: conf}
 }
 
 // Get returns or creates a Configuration.
-func (c *Configurator) Get(key string, conf interface{}) (interface{}, error) {
+func (c *Configurator) Get(key string, conf any) (any, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	configuration, exists := c.configMap[key]
 	if exists {
-		if err := copier.CopyWithOption(conf, configuration.conf, copierOption); err != nil {
+		err := copier.CopyWithOption(conf, configuration.conf, copierOption)
+		if err != nil {
 			return nil, fmt.Errorf("copy configuration %q: %w", key, err)
 		}
 
 		return conf, nil
 	}
 
-	if err := NewConfiguration(conf); err != nil {
+	err := NewConfiguration(conf)
+	if err != nil {
 		return nil, fmt.Errorf("load configuration %q: %w", key, err)
 	}
 
@@ -92,7 +95,7 @@ func (c *Configurator) Get(key string, conf interface{}) (interface{}, error) {
 }
 
 // MustGet is Get with panic-on-error semantics for app startup code.
-func (c *Configurator) MustGet(key string, conf interface{}) interface{} {
+func (c *Configurator) MustGet(key string, conf any) any {
 	cfg, err := c.Get(key, conf)
 	if err != nil {
 		panic(err)
@@ -102,11 +105,12 @@ func (c *Configurator) MustGet(key string, conf interface{}) interface{} {
 }
 
 // New sets a new configuration.
-func (c *Configurator) New(key string, conf interface{}, prefixes ...string) (interface{}, error) {
+func (c *Configurator) New(key string, conf any, prefixes ...string) (any, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if err := NewConfiguration(conf, prefixes...); err != nil {
+	err := NewConfiguration(conf, prefixes...)
+	if err != nil {
 		return nil, fmt.Errorf("load configuration %q: %w", key, err)
 	}
 
@@ -122,7 +126,7 @@ func (c *Configurator) New(key string, conf interface{}, prefixes ...string) (in
 }
 
 // MustNew is New with panic-on-error semantics for app startup code.
-func (c *Configurator) MustNew(key string, conf interface{}, prefixes ...string) interface{} {
+func (c *Configurator) MustNew(key string, conf any, prefixes ...string) any {
 	cfg, err := c.New(key, conf, prefixes...)
 	if err != nil {
 		panic(err)
@@ -136,6 +140,7 @@ func (c *Configurator) Print() error {
 	defer c.mu.Unlock()
 
 	var b bytes.Buffer
+
 	padding := 4
 	tabs := tabwriter.NewWriter(&b, 1, 0, padding, ' ', 0)
 
@@ -157,6 +162,7 @@ func (c *Configurator) Print() error {
 		if len(arrays) < 1 {
 			continue
 		}
+
 		newSlice = append(newSlice, arrays)
 	}
 
@@ -165,25 +171,31 @@ func (c *Configurator) Print() error {
 		return err
 	}
 
-	if err := tmpl.Execute(tabs, newSlice); err != nil {
+	err = tmpl.Execute(tabs, newSlice)
+	if err != nil {
 		return fmt.Errorf("execute envconfig usage template: %w", err)
 	}
-	if err := tabs.Flush(); err != nil {
+
+	err = tabs.Flush()
+	if err != nil {
 		return fmt.Errorf("flush envconfig usage table: %w", err)
 	}
 
 	bytes := b.Bytes()
 	lines := 0
+
 	for i, b := range bytes {
 		if b == '\n' {
 			lines++
 		}
+
 		if lines == 1 && b == ' ' {
 			bytes[i] = '-'
 		}
 	}
 
-	if _, err := io.Copy(os.Stdout, &b); err != nil {
+	_, err = io.Copy(os.Stdout, &b)
+	if err != nil {
 		return fmt.Errorf("write envconfig usage: %w", err)
 	}
 
@@ -191,7 +203,8 @@ func (c *Configurator) Print() error {
 }
 
 func (c *Configurator) MustPrint() {
-	if err := c.Print(); err != nil {
+	err := c.Print()
+	if err != nil {
 		panic(err)
 	}
 }

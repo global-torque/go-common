@@ -46,6 +46,7 @@ func NewFixturesManager(ctx context.Context, fixtures ...Fixture) FixturesManage
 	if err != nil {
 		panic(err)
 	}
+
 	return FixturesManager{
 		db:       dbInstance,
 		cfg:      cfg,
@@ -85,6 +86,7 @@ func (f FixturesManager) CleanAndApply() error {
 			return err
 		}
 	}
+
 	return f.LoadFixtures(f.fixtures)
 }
 

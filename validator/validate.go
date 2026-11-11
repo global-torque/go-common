@@ -72,11 +72,12 @@ func beautifulMsg(fe valid.FieldError) string {
 	case "dirpath", "path":
 		return fmt.Sprintf(MsgPath, fe.Value())
 	}
+
 	return fe.Error() // default error
 }
 
 // Verify checks payloads and returns error list
-func (va Validator) Verify(i interface{}, httpStatus int) error {
+func (va Validator) Verify(i any, httpStatus int) error {
 	// call the `Struct` function passing in your payload
 	err := va.validator.Struct(i)
 	if err != nil {
@@ -105,8 +106,10 @@ func (va Validator) Verify(i interface{}, httpStatus int) error {
 		} else {
 			fieldErrors.StatusCode = http.StatusInternalServerError
 		}
+
 		strErr = strErr[0 : len(strErr)-1]
 		// We change default validator error message cause it does not provide details we need
+		//nolint:err113 // Validation details are assembled dynamically for the public error contract.
 		fieldErrors.Err = errors.New(strErr)
 
 		return fieldErrors
@@ -116,6 +119,6 @@ func (va Validator) Verify(i interface{}, httpStatus int) error {
 }
 
 // Validate executes Verify with default BadRequest response
-func (va Validator) Validate(i interface{}) error {
+func (va Validator) Validate(i any) error {
 	return va.Verify(i, http.StatusBadRequest)
 }

@@ -28,7 +28,7 @@ jobs:
           ./make.sh lint
           test -z "$(git status --porcelain --untracked-files=all)"
       - name: Static checks
-        run: ./make.sh vet
+        run: ./make.sh vet && ./make.sh lint
 
   tests:
     name: tests
@@ -136,6 +136,7 @@ jobs:
           DB_DATABASE: invest_platform
           DB_APP_NAME: go_common
           DB_SSL_MODE: disable
+          ATOMIC_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/invest_platform?sslmode=disable
         run: ./make.sh test
 
   build:

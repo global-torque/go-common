@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -9,7 +10,7 @@ import (
 
 	"github.com/global-torque/go-common/configurator/v2"
 	"github.com/global-torque/go-common/logger/v2"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/rs/zerolog"
 )
 
@@ -17,7 +18,7 @@ type AuthMiddleware interface {
 	Validate(next echo.HandlerFunc) echo.HandlerFunc
 }
 
-// AuthMiddleware is struct which store instance of auth middleware
+// Auth0Middleware stores the Auth0 validation endpoint, client, and logger.
 type Auth0Middleware struct {
 	validateURI string
 	httpClient  *http.Client
@@ -30,7 +31,7 @@ type Config struct {
 	AuthHTTPTimeoutSeconds int    `default:"5" split_words:"true"`
 }
 
-// NewAuthMW is a constructor of AuthMiddleware
+// NewAuth0MW constructs Auth0Middleware with an optional HTTP client.
 func NewAuth0MW(cfg *Config, clients ...*http.Client) *Auth0Middleware {
 	if cfg == nil {
 		cfg = &Config{}
@@ -53,7 +54,8 @@ func NewAuthMiddleware() (*Auth0Middleware, error) {
 	cfg := &Config{}
 	l := logger.NewComponentLogger(context.TODO(), "auth_tool")
 
-	if err := configurator.NewConfiguration(cfg); err != nil {
+	err := configurator.NewConfiguration(cfg)
+	if err != nil {
 		return nil, fmt.Errorf("load auth0 middleware configuration: %w", err)
 	}
 
@@ -75,11 +77,9 @@ func MustNewAuthMiddleware() *Auth0Middleware {
 	return mw
 }
 
-// ToDo
-// Transfer headers ..
 // Validate is middleware that extracts data from Authorization header and validates it
 func (m *Auth0Middleware) Validate(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		var (
 			ctx = c.Request().Context()
 			l   = zerolog.Ctx(ctx)
@@ -98,10 +98,12 @@ func (m *Auth0Middleware) Validate(next echo.HandlerFunc) echo.HandlerFunc {
 		}
 
 		req.Header.Set("Authorization", "Bearer "+token)
+
 		resp, err := m.httpClient.Do(req)
 		if resp != nil {
 			defer resp.Body.Close()
 		}
+
 		if err != nil {
 			l.Error().Err(err).Interface("req", req).Msg("Couldn't do request")
 			return c.JSON(http.StatusForbidden, map[string][]string{"__error__": {"couldn't check authenticity"}})
@@ -118,6 +120,7 @@ func (m *Auth0Middleware) Validate(next echo.HandlerFunc) echo.HandlerFunc {
 		jwtPayload, err := ParseJWTPayload(token)
 		if err != nil {
 			l.Error().Err(err).Interface("req", req).Msg("failed to decode token")
+
 			return c.JSON(
 				http.StatusBadRequest,
 				map[string][]string{"__error__": {"failed to decode token"}},
@@ -150,7 +153,8 @@ func defaultAuthHTTPClient(timeoutSeconds int) *http.Client {
 func bearerToken(header string) (string, error) {
 	parts := strings.Fields(header)
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
-		return "", fmt.Errorf("missing or malformed Authorization bearer token")
+		//nolint:err113 // Preserve the middleware's client-visible authorization error text.
+		return "", errors.New("missing or malformed Authorization bearer token")
 	}
 
 	return parts[1], nil

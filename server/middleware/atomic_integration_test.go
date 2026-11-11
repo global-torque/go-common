@@ -12,10 +12,10 @@ import (
 
 	"github.com/global-torque/go-common/db/v2"
 	"github.com/global-torque/go-common/logger/v2"
-	"github.com/global-torque/go-common/server/v2"
-	commonmiddleware "github.com/global-torque/go-common/server/v2/middleware"
+	"github.com/global-torque/go-common/server/v3"
+	commonmiddleware "github.com/global-torque/go-common/server/v3/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/require"
 )
 
@@ -59,7 +59,7 @@ func TestAtomicPostgres(t *testing.T) {
 			atomic, err := commonmiddleware.NewAtomic(starter, commonmiddleware.AtomicConfig{})
 			require.NoError(t, err)
 			e.Use(atomic)
-			e.POST("/", func(c echo.Context) error {
+			e.POST("/", func(c *echo.Context) error {
 				requestContext := c.Request().Context()
 				if _, err := database.Exec(requestContext, "INSERT INTO atomic_http VALUES (1)"); err != nil {
 					return err

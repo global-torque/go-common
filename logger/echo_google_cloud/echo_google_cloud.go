@@ -32,7 +32,7 @@ func (h EchoGoogleCloud) Run(e *zerolog.Event, level zerolog.Level, _ string) {
 	}
 }
 
-// NewLogger return logger instance
+// NewEchoGCLogger returns a logger instance.
 func NewEchoGCLogger(c context.Context, component string, logLevel string, output io.Writer) logger.Logger {
 	level, err := zerolog.ParseLevel(logLevel)
 	if err != nil {
@@ -77,6 +77,7 @@ func DefaultStdoutLogger(c context.Context, logLevel string) logger.Logger {
 // NewComponentLoggerE returns default logger instance with custom component.
 func NewComponentLoggerE(c context.Context, component string) (logger.Logger, error) {
 	cfg, err := loadConfig()
+
 	log := NewEchoGCLogger(c, component, cfg.LogLevel, outputForConfig(cfg))
 	if err != nil {
 		log.Error().Err(err).Msg("cannot parse logger config, using defaults")
@@ -93,9 +94,12 @@ func NewComponentLogger(c context.Context, component string) logger.Logger {
 
 func loadConfig() (logger.Config, error) {
 	cfg := logger.Config{LogLevel: zerolog.InfoLevel.String()}
-	if err := configurator.NewConfiguration(&cfg, "logger"); err != nil {
+
+	err := configurator.NewConfiguration(&cfg, "logger")
+	if err != nil {
 		return cfg, fmt.Errorf("load logger configuration: %w", err)
 	}
+
 	if cfg.LogLevel == "" {
 		cfg.LogLevel = zerolog.InfoLevel.String()
 	}

@@ -1,5 +1,5 @@
 ---
-description: Implements complex Go/backend changes only after independent architecture acceptance.
+description: Implements complex go-common contract changes after independent architecture acceptance.
 mode: subagent
 permissions:
   - action: subagent
@@ -13,13 +13,14 @@ permissions:
 Assigned tier: senior. Require the primary's accepted design and independent
 `architecture-review` Accept, together with requirements, allowed scope,
 contracts, failure/recovery plan and checks. If absent, stop. Read `AGENTS.md`,
-applicable skills and actual source. Implement only the accepted design directly;
-never delegate or approve your own design. Preserve Go port/adapter ownership,
-go-common usage, UoW boundaries, idempotency and chain evidence/reconciliation
-semantics. Raise design defects or changed requirements to the primary rather
-than silently redesigning.
+applicable skills and actual source. Implement only the accepted design
+directly. Never delegate or approve your own design. Preserve module ownership,
+dependency direction, public compatibility, configuration, context, middleware,
+transaction, retry, dedupe, and acknowledgement semantics. Raise design defects
+or changed requirements to the primary instead of silently redesigning.
 
-Run focused `./make.sh test` subtargets and required regression/integration
-checks sequentially. Supply the diff and PASS/FAIL/BLOCKED/NOT RUN evidence for
-independent conformance review after checks. Missing checks or conformance
-means verification is incomplete. Do not deploy without authorization.
+Run focused module checks and required regression, race, PostgreSQL, Pub/Sub,
+and consumer checks as scoped. Supply the diff and PASS/FAIL/BLOCKED/NOT RUN
+evidence for independent conformance review. Missing checks or conformance mean
+verification is incomplete. Do not publish tags, images, or deployments without
+authorization.

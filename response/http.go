@@ -11,10 +11,12 @@ func BadRequest(err error, msg string) *Error {
 	if err == nil {
 		err = errors.New("")
 	}
+
 	finalMsg := SingleErrorMessage(msg)
 	if msg == "" {
 		finalMsg = MsgBadRequest
 	}
+
 	return NewError(
 		err,
 		http.StatusBadRequest,
@@ -27,10 +29,12 @@ func NotFound(err error, msg string) *Error {
 	if err == nil {
 		err = errors.New("")
 	}
+
 	finalMsg := SingleErrorMessage(msg)
 	if msg == "" {
 		finalMsg = MsgNotFound
 	}
+
 	return NewError(
 		err,
 		http.StatusNotFound,
@@ -43,10 +47,12 @@ func InternalError(err error, msg string) *Error {
 	if err == nil {
 		err = errors.New("")
 	}
+
 	finalMsg := SingleErrorMessage(msg)
 	if msg == "" {
 		finalMsg = MsgInternalErr
 	}
+
 	return NewError(
 		err,
 		http.StatusInternalServerError,

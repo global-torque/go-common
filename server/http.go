@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -13,25 +14,33 @@ import (
 	"github.com/global-torque/go-common/configurator/v2"
 	"github.com/global-torque/go-common/context/v2/keys"
 	"github.com/global-torque/go-common/logger/v2"
-	"github.com/global-torque/go-common/server/v2/healthcheck"
-	"github.com/global-torque/go-common/server/v2/middleware"
-	"github.com/global-torque/go-common/server/v2/route"
+	"github.com/global-torque/go-common/server/v3/healthcheck"
+	"github.com/global-torque/go-common/server/v3/middleware"
+	"github.com/global-torque/go-common/server/v3/route"
 	"github.com/global-torque/go-common/validator/v2"
-	"github.com/labstack/echo-contrib/echoprometheus"
-	"github.com/labstack/echo/v4"
-	echoMW "github.com/labstack/echo/v4/middleware"
-	"github.com/labstack/gommon/log"
+	"github.com/labstack/echo-contrib/v5/echoprometheus"
+	"github.com/labstack/echo/v5"
+	echoMW "github.com/labstack/echo/v5/middleware"
+	gommonbytes "github.com/labstack/gommon/bytes"
 	"go.uber.org/fx"
 )
 
-const pkgName = "http_server"
+const (
+	pkgName          = "http_server"
+	disabledEnvValue = "false"
+	recoverStackSize = 10 << 10
+)
 
+var errInvalidHTTPServerConfig = errors.New("invalid HTTP server configuration")
+
+//nolint:gochecknoglobals // Echo CORS defaults are immutable shared configuration.
 var defaultCORSAllowedHeaders = []string{
 	echo.HeaderAuthorization,
 	echo.HeaderContentType,
 	"X-API-Key",
 	echo.HeaderXRequestedWith,
 	echo.HeaderXRequestID,
+	"Idempotency-Key",
 	echo.HeaderVary,
 	"X-PINGOTHER",
 }
@@ -41,9 +50,10 @@ type HTTPServer struct {
 	log        logger.Logger
 	config     *Config
 	httpServer *http.Server
+	bodyLimit  int64
 }
 
-func InitAndRun() fx.Option {
+func InitAndRun() fx.Option { //nolint:ireturn // Fx exposes module composition through its Option interface.
 	return fx.Module(pkgName,
 		// Init http server
 		fx.Provide(NewServer),
@@ -60,7 +70,6 @@ func InitAndRun() fx.Option {
 
 func (s *HTTPServer) InitRoutes(rg route.Configurator) {
 	for _, r := range rg.GetRoutes() {
-		//nolint:gosec,scopelint
 		s.AddRoute(&r)
 	}
 }
@@ -71,52 +80,63 @@ func (s *HTTPServer) AddRoute(route *route.Route) {
 }
 
 // NewServer returns new API instance.
-func NewServer() (*HTTPServer, error) {
+func NewServer() (*HTTPServer, error) { //nolint:funcorder // Preserve the established public declaration order.
 	var (
-		cfg = &Config{}
+		cfg = &Config{} //nolint:exhaustruct
 		l   = logger.NewComponentLogger(context.TODO(), pkgName)
 	)
 
-	if err := configurator.NewConfiguration(cfg); err != nil {
+	err := configurator.NewConfiguration(cfg)
+	if err != nil {
 		return nil, fmt.Errorf("load http server configuration: %w", err)
 	}
-	if strings.TrimSpace(cfg.CORSAllowedOrigins) == "" {
-		return nil, fmt.Errorf("CORS allowlist is required: set CORS_ALLOWED_ORIGINS")
+
+	allowedOrigins, err := parseCORSAllowedOrigins(cfg.CORSAllowedOrigins)
+	if err != nil {
+		return nil, err
 	}
 
-	e := echo.New()
-	allowedOrigins := originAllowlist(cfg.CORSAllowedOrigins)
-	// sets CORS headers if Origin is present.
-	e.Use(
-		echoMW.CORSWithConfig(echoMW.CORSConfig{
-			Skipper: func(ctx echo.Context) bool {
-				// Get the query parameter value
-				schemaData := ctx.QueryParam("schema")
-				// skip OPTIONS request if we already defined them in application
-				for _, route := range ctx.Echo().Router().Routes() {
-					// FixMe
-					// Route might have dynamic attributes like :id
-					if route.Method == http.MethodOptions && schemaData != "" {
-						return true
-					}
-				}
-				return false
-			},
-			AllowOriginFunc:  allowedOrigins,
-			AllowCredentials: true,
-			AllowMethods: []string{
-				http.MethodGet,
-				http.MethodPost,
-				http.MethodPut,
-				http.MethodOptions,
-				http.MethodDelete,
-				http.MethodPatch,
-			},
-			AllowHeaders: corsAllowedHeaders(cfg.CORSAllowHeaders),
-		}),
-	)
+	limit, err := parseBodyLimit(os.Getenv("HTTP_BODY_LIMIT"))
+	if err != nil {
+		return nil, err
+	}
 
-	if os.Getenv("HTTP_HEALTHCHECK") != "false" {
+	echoLogger := slog.New(slog.DiscardHandler)
+	e := echo.NewWithConfig(echo.Config{Logger: echoLogger}) //nolint:exhaustruct
+
+	cors, err := (echoMW.CORSConfig{ //nolint:exhaustruct
+		Skipper: func(ctx *echo.Context) bool {
+			// Get the query parameter value
+			schemaData := ctx.QueryParam("schema")
+			// Skip OPTIONS requests if the application already defined one.
+			for _, route := range ctx.Echo().Router().Routes() {
+				// Route might have dynamic attributes like :id.
+				if route.Method == http.MethodOptions && schemaData != "" {
+					return true
+				}
+			}
+
+			return false
+		},
+		AllowOrigins:     allowedOrigins,
+		AllowCredentials: true,
+		AllowMethods: []string{
+			http.MethodGet,
+			http.MethodPost,
+			http.MethodPut,
+			http.MethodOptions,
+			http.MethodDelete,
+			http.MethodPatch,
+		},
+		AllowHeaders: corsAllowedHeaders(cfg.CORSAllowHeaders),
+	}).ToMiddleware()
+	if err != nil {
+		return nil, fmt.Errorf("configure CORS allowlist: %w", err)
+	}
+	// sets CORS headers if Origin is present.
+	e.Use(cors)
+
+	if os.Getenv("HTTP_HEALTHCHECK") != disabledEnvValue {
 		// Add the healthcheck endpoint
 		e.GET(`/healthcheck`, healthcheck.Healthcheck)
 	}
@@ -124,15 +144,12 @@ func NewServer() (*HTTPServer, error) {
 	// get an instance of a validator
 	e.Validator = validator.New()
 
-	// avoid any native logging of echo, because we use custom library for logging
-	e.HideBanner = true        // don't log the banner on startup
-	e.HidePort = true          // hide log about port server started on
-	e.Logger.SetLevel(log.OFF) // disable echo#Logger
-
 	newSrv := &HTTPServer{
-		Echo:   e,
-		config: cfg,
-		log:    l,
+		Echo:       e,
+		config:     cfg,
+		log:        l,
+		httpServer: nil,
+		bodyLimit:  limit,
 	}
 
 	// add HTTPErrorHandler
@@ -143,18 +160,23 @@ func NewServer() (*HTTPServer, error) {
 
 func corsAllowedHeaders(configured string) []string {
 	headers := make([]string, 0)
-	for _, header := range strings.Split(configured, ",") {
+
+	for header := range strings.SplitSeq(configured, ",") {
 		if header = strings.TrimSpace(header); header != "" {
 			headers = append(headers, header)
 		}
 	}
+
 	if len(headers) == 0 {
 		return defaultCORSAllowedHeaders
 	}
+
 	return headers
 }
 
 // MustNewServer is NewServer with fatal-on-error semantics for app main packages.
+//
+//nolint:funcorder // Keep the startup helper beside CORS parsing behavior used by NewServer.
 func MustNewServer() *HTTPServer {
 	srv, err := NewServer()
 	if err != nil {
@@ -166,18 +188,13 @@ func MustNewServer() *HTTPServer {
 }
 
 func AddDefaultMiddlewares(srv *HTTPServer) {
-	limit := os.Getenv("HTTP_BODY_LIMIT")
-	if limit == "" {
-		limit = "20M"
-	}
-
-	srv.Echo.Use(echoMW.BodyLimit(limit))
+	srv.Echo.Use(echoMW.BodyLimit(srv.bodyLimit))
 	srv.Echo.Use(middleware.SetIPAddress)
 	srv.Echo.Use(middleware.SetRequestTime)
 
 	// Trace ID middleware generates a unique id for a request.
-	srv.Echo.Use(echoMW.RequestIDWithConfig(echoMW.RequestIDConfig{
-		RequestIDHandler: func(c echo.Context, requestID string) {
+	srv.Echo.Use(echoMW.RequestIDWithConfig(echoMW.RequestIDConfig{ //nolint:exhaustruct
+		RequestIDHandler: func(c *echo.Context, requestID string) {
 			c.Set(echo.HeaderXRequestID, requestID)
 
 			ctx := context.WithValue(c.Request().Context(), keys.RequestID, requestID)
@@ -188,31 +205,42 @@ func AddDefaultMiddlewares(srv *HTTPServer) {
 	// Set context logger after request/IP/request-id enrichment.
 	srv.Echo.Use(middleware.SetLogger)
 
-	if os.Getenv("HTTP_PROMETHEUS") != "false" {
+	if os.Getenv("HTTP_PROMETHEUS") != disabledEnvValue {
 		srv.Echo.Use(echoprometheus.NewMiddleware(pkgName))
 		srv.Echo.GET("/metrics", echoprometheus.NewHandler())
 	}
 
-	if os.Getenv("HTTP_BODY_DUMP") != "false" {
-		srv.Echo.Use(echoMW.BodyDumpWithConfig(echoMW.BodyDumpConfig{
+	if os.Getenv("HTTP_BODY_DUMP") != disabledEnvValue {
+		srv.Echo.Use(echoMW.BodyDumpWithConfig(echoMW.BodyDumpConfig{ //nolint:exhaustruct
 			Skipper: middleware.FileAndHealtchCheckSkipper,
 			Handler: middleware.BodyDumpHandler,
 		}))
 	}
 
 	if os.Getenv("HTTP_REQUEST_LOGGER") == "true" {
-		srv.Echo.Use(echoMW.RequestLoggerWithConfig(echoMW.RequestLoggerConfig{
+		srv.Echo.Use(echoMW.RequestLoggerWithConfig(echoMW.RequestLoggerConfig{ //nolint:exhaustruct
 			LogURI:       true,
 			LogStatus:    true,
 			LogMethod:    true,
 			LogLatency:   true,
 			LogURIPath:   true,
-			LogError:     true,
 			LogRequestID: true,
-			HandleError:  true,
+			HandleError:  false,
 
 			Skipper: middleware.FileAndHealtchCheckSkipper,
-			LogValuesFunc: func(c echo.Context, v echoMW.RequestLoggerValues) error {
+			LogValuesFunc: func(_ *echo.Context, v echoMW.RequestLoggerValues) error {
+				if v.Error != nil {
+					srv.log.Error().Err(v.Error).
+						Str("method", v.Method).
+						Str("URI", v.URI).
+						Int("status", v.Status).
+						Str("request_id", v.RequestID).
+						Str("latency", v.Latency.String()).
+						Msg("request")
+
+					return nil //nolint:nilerr // The callback logs but must not replace the downstream error.
+				}
+
 				srv.log.Info().
 					Str("method", v.Method).
 					Str("URI", v.URI).
@@ -226,16 +254,40 @@ func AddDefaultMiddlewares(srv *HTTPServer) {
 		}))
 	}
 
-	if os.Getenv("HTTP_REQUEST_RECOVER") != "false" {
-		srv.Echo.Use(echoMW.RecoverWithConfig(echoMW.RecoverConfig{
-			StackSize: 10 << 10, // 10 KB
-			LogLevel:  log.ERROR,
-			LogErrorFunc: func(c echo.Context, err error, stack []byte) error {
-				srv.log.Error().Err(err).Bytes("stacktrace", stack).Msg("panic recover")
+	srv.Echo.Use(finalizeErrors)
 
-				return err
-			},
+	if os.Getenv("HTTP_REQUEST_RECOVER") != disabledEnvValue {
+		srv.Echo.Use(panicLogger(srv.log))
+		srv.Echo.Use(echoMW.RecoverWithConfig(echoMW.RecoverConfig{ //nolint:exhaustruct
+			StackSize: recoverStackSize,
 		}))
+	}
+}
+
+// finalizeErrors renders after inner middleware unwinds, while preserving the error
+// for observers. Echo's dispatcher may invoke a custom error handler again.
+func finalizeErrors(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		err := next(c)
+		if err != nil {
+			c.Echo().HTTPErrorHandler(c, err)
+		}
+		return err
+	}
+}
+
+func panicLogger(log logger.Logger) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			err := next(c)
+
+			var panicErr *echoMW.PanicStackError
+			if errors.As(err, &panicErr) {
+				log.Error().Err(panicErr.Unwrap()).Bytes("stacktrace", panicErr.Stack).Msg("panic recover")
+			}
+
+			return err
+		}
 	}
 }
 
@@ -253,7 +305,7 @@ func StartServer(lc fx.Lifecycle, srv *HTTPServer) {
 					return fmt.Errorf("listen on %s: %w", on, err)
 				}
 
-				httpSrv := &http.Server{
+				httpSrv := &http.Server{ //nolint:exhaustruct
 					Addr:              on,
 					Handler:           srv.Echo,
 					ReadTimeout:       seconds(srv.config.ReadTimeoutSeconds),
@@ -264,10 +316,13 @@ func StartServer(lc fx.Lifecycle, srv *HTTPServer) {
 				srv.httpServer = httpSrv
 
 				startErr := make(chan error, 1)
+
 				go func() {
-					if err := httpSrv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-						srv.log.Error().Err(err).Msgf("stop server %s", on)
-						startErr <- err
+					serveErr := httpSrv.Serve(listener)
+					if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+						srv.log.Error().Err(serveErr).Msgf("stop server %s", on)
+
+						startErr <- serveErr
 					}
 				}()
 
@@ -278,9 +333,11 @@ func StartServer(lc fx.Lifecycle, srv *HTTPServer) {
 				case <-time.After(grace):
 					return nil
 				case <-ctx.Done():
-					if err := httpSrv.Close(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-						srv.log.Error().Err(err).Msg("close server after startup cancellation")
+					closeErr := httpSrv.Close()
+					if closeErr != nil && !errors.Is(closeErr, http.ErrServerClosed) {
+						srv.log.Error().Err(closeErr).Msg("close server after startup cancellation")
 					}
+
 					return ctx.Err()
 				}
 			},
@@ -300,20 +357,43 @@ func StartServer(lc fx.Lifecycle, srv *HTTPServer) {
 	)
 }
 
-func originAllowlist(value string) func(string) (bool, error) {
+func parseCORSAllowedOrigins(value string) ([]string, error) {
 	parts := strings.Split(value, ",")
-	allowed := make(map[string]struct{}, len(parts))
+
+	allowed := make([]string, 0, len(parts))
 	for _, part := range parts {
 		part = strings.TrimSpace(part)
 		if part != "" {
-			allowed[part] = struct{}{}
+			if part == "*" {
+				return nil, fmt.Errorf("%w: CORS allowlist must not contain wildcard origin *", errInvalidHTTPServerConfig)
+			}
+
+			allowed = append(allowed, part)
 		}
 	}
 
-	return func(origin string) (bool, error) {
-		_, ok := allowed[origin]
-		return ok, nil
+	if len(allowed) == 0 {
+		return nil, fmt.Errorf("%w: CORS allowlist is required: set CORS_ALLOWED_ORIGINS", errInvalidHTTPServerConfig)
 	}
+
+	return allowed, nil
+}
+
+func parseBodyLimit(value string) (int64, error) {
+	if value == "" {
+		value = "20M"
+	}
+
+	limit, err := gommonbytes.Parse(value)
+	if err != nil {
+		return 0, fmt.Errorf("parse HTTP_BODY_LIMIT %q: %w", value, err)
+	}
+
+	if limit < 0 {
+		return 0, fmt.Errorf("%w: parse HTTP_BODY_LIMIT %q: value must not be negative", errInvalidHTTPServerConfig, value)
+	}
+
+	return limit, nil
 }
 
 func seconds(value int) time.Duration {

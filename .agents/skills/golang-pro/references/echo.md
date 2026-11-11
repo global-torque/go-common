@@ -1,6 +1,6 @@
 # Echo HTTP Servers With go-common/server
 
-Use `github.com/global-torque/go-common/server/v2` for Echo services in this repo. The package standardizes Echo v4.15.2 setup, route registration, middleware order, validation, logging, metrics, and error responses.
+Use `github.com/global-torque/go-common/server/v3` for Echo services in this repo. The package standardizes Echo v5.4.2 setup, route registration, middleware order, validation, logging, metrics, and error responses.
 
 ## Server Construction
 
@@ -8,11 +8,11 @@ Use `github.com/global-torque/go-common/server/v2` for Echo services in this rep
 
 - Loads `server.Config` through `configurator`.
 - Requires `CORS_ALLOWED_ORIGINS`; startup fails when it is empty.
-- Creates `echo.New()`.
+- Creates `echo.NewWithConfig` with a discard `slog` logger.
 - Installs CORS before the default middleware set.
 - Adds `/healthcheck` unless `HTTP_HEALTHCHECK=false`.
 - Sets `e.Validator = validator.New()`, so `c.Validate(&dto)` uses the go-common validator wrapper.
-- Disables Echo's banner, port log, and native logger.
+- Parses `HTTP_BODY_LIMIT` during construction and rejects malformed or negative values.
 - Sets `Echo.HTTPErrorHandler` to the repo handler.
 
 Use `server.InitAndRun()` in Fx applications. It provides the server, adds default middleware, registers grouped routes, and starts/stops the `http.Server` through `fx.Lifecycle`.
@@ -69,7 +69,7 @@ type CreateUserRequest struct {
     Email string `json:"email" validate:"required,email"`
 }
 
-func (h *UserHandler) createUser(c echo.Context) error {
+func (h *UserHandler) createUser(c *echo.Context) error {
     var req CreateUserRequest
     if err := c.Bind(&req); err != nil {
         return server.ErrorBadRequestResponse(c, err)
@@ -98,10 +98,10 @@ Always validate after binding. Binding parses transport data; validation decides
 
 ## Error Responses
 
-The central `HTTPErrorHandler` handles:
+The central `HTTPErrorHandler(c, err)` handles:
 
 - `*response.Error`: writes `StatusCode` and `Message`.
-- `*echo.HTTPError`: converts Echo's code/message into `response.ErrorMessages`.
+- Echo status-coded errors, including v5's immutable 404 and 405 errors.
 - Unknown errors: writes HTTP 500 with the standard status text.
 
 Prefer returning `*response.Error` from application code when the client should receive a specific status and message. Avoid returning bare `fmt.Errorf` from handlers for expected client errors.
@@ -127,7 +127,15 @@ For ordinary Echo flow, returning errors to the central handler is simpler than 
 - `RequestLogger`, only when `HTTP_REQUEST_LOGGER=true`.
 - `Recover`, unless `HTTP_REQUEST_RECOVER=false`.
 
-CORS is configured in `NewServer()` before this middleware set. The local `originAllowlist` performs exact matches from comma-separated `CORS_ALLOWED_ORIGINS`; do not rely on wildcard behavior unless the implementation changes.
+CORS is configured in `NewServer()` before this middleware set. Origins are
+trimmed explicit values from comma-separated `CORS_ALLOWED_ORIGINS`; parsed-empty,
+malformed, and wildcard values fail startup.
+
+Consumer middleware and routes are registered after the defaults. Atomic uses a
+request-local staged Echo response. Finite streams are bounded by
+`MaxResponseBytes`; flush, hijack, push, SSE, trailers, transfer encoding, and
+invalid framing are rejected. Hooks inside Atomic observe staged writes. Hooks
+outside Atomic observe one final status and at most one coalesced body write.
 
 ## Context And Logging
 
@@ -184,10 +192,10 @@ When testing returned errors instead of immediate response helpers, pass the err
 
 Sources:
 
-- https://github.com/labstack/echo/tree/v4.15.2
-- https://github.com/labstack/echo/blob/v4.15.2/echo.go
-- https://github.com/labstack/echo/blob/v4.15.2/context.go
-- https://github.com/labstack/echo/blob/v4.15.2/bind.go
+- https://github.com/labstack/echo/tree/v5.4.2
+- https://github.com/labstack/echo/blob/v5.4.2/echo.go
+- https://github.com/labstack/echo/blob/v5.4.2/context.go
+- https://github.com/labstack/echo/blob/v5.4.2/bind.go
 - `server/http.go`
 - `server/error_handler.go`
 - `server/route/route.go`

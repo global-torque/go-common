@@ -10,9 +10,9 @@ import (
     "context"
 
     "github.com/global-torque/go-common/db/v2"
-    commonmw "github.com/global-torque/go-common/server/v2/middleware"
-    "github.com/labstack/echo/v4"
-    echomw "github.com/labstack/echo/v4/middleware"
+    commonmw "github.com/global-torque/go-common/server/v3/middleware"
+    "github.com/labstack/echo/v5"
+    echomw "github.com/labstack/echo/v5/middleware"
 )
 
 func newHTTP(ctx context.Context) (*echo.Echo, *db.DB, error) {
@@ -28,7 +28,7 @@ func newHTTP(ctx context.Context) (*echo.Echo, *db.DB, error) {
 
     e := echo.New()
     e.Use(echomw.Recover(), commonmw.SetLogger, atomic)
-    e.POST("/items", func(c echo.Context) error {
+    e.POST("/items", func(c *echo.Context) error {
         ctx := c.Request().Context()
         if _, err := database.Exec(ctx, "INSERT INTO items (name) VALUES ($1)", "example"); err != nil {
             return err
@@ -74,18 +74,21 @@ service startup; it is not automatically added by `AddDefaultMiddlewares`.
 - Cancellation, overflow, invalid response framing, or database lifecycle failure
   discards the buffered success. Lifecycle failures return a generic 500 and log
   their underlying errors.
-- Echo before/after hooks run during staging; successful replay does not run them
-  again. First effective status and headers win. Baseline CORS/request-ID headers
-  survive discarded responses. Outer BodyDump and RequestLogger observe the final
-  response and metadata.
-- Streaming (`c.Stream`, SSE, transfer encoding), flushing, hijacking, server push,
-  trailers, informational statuses, prohibited bodies, and malformed/mismatched
+- Hooks registered inside Atomic run against the staged response: `Before` runs
+  once and `After` runs after every staged body write. Hooks registered outside
+  Atomic see one final `WriteHeader` and at most one coalesced body `Write`; an
+  empty final body does not call outer `After`. First effective status and
+  headers win. Baseline CORS/request-ID headers survive discarded responses.
+  Outer BodyDump and RequestLogger observe only the final response and metadata.
+- Finite `c.Stream` responses use the same bounded staging buffer. SSE, transfer
+  encoding, flushing, hijacking, server push, trailers, informational statuses,
+  prohibited bodies, and malformed/mismatched
   Content-Length are rejected before commit. These failures stay recorded even
   if a handler ignores the returned error. A 304 may describe a representation
   length but must have no body.
-- The middleware wraps `echo.Context` to reject `Stream`. Handlers should use the
-  Echo interface or context values; concrete custom-context assertions inside
-  Atomic need adaptation. Do not replace the response or bypass its writer.
+- Atomic installs a request-local staging writer and restores the original writer
+  and request before final delivery or outer error handling. Replacing the
+  response writer or bypassing it is rejected.
 
 Calls to adapter `Exec`, `Query`, `QueryRow`, `SendBatch`, and `CopyFrom` use the
 scoped transaction. `Begin` inside a scope uses native pgx savepoints, including
@@ -113,7 +116,7 @@ does not retry or write a replacement error after delivery begins.
 
 ## Upgrade and verification
 
-Release the changed `db/v2` and `server/v2` modules using the repository's normal
+Release the changed `db/v2` and `server/v3` modules using the repository's normal
 module release procedure. Services must pin both released versions and run their
 own tests with `GOWORK=off` before adopting this middleware. The legacy evm-api
 adapter needs a compatibility bridge before its queries participate. This change

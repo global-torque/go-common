@@ -1,21 +1,25 @@
 package response
 
 import (
-	"fmt"
+	"errors"
 )
 
 var (
+	//nolint:errname,err113,gochecknoglobals // Preserve the established exported default error contract.
 	DefaultErrBadRequest = NewError(
-		fmt.Errorf("bad request"), StatusBadRequest, MsgBadRequest,
+		errors.New("bad request"), StatusBadRequest, MsgBadRequest,
 	)
+	//nolint:errname,err113,gochecknoglobals // Preserve the established exported default error contract.
 	DefaultErrUnauthorized = NewError(
-		fmt.Errorf("unauthorized"), StatusUnauthorized, MsgUnauthorized,
+		errors.New("unauthorized"), StatusUnauthorized, MsgUnauthorized,
 	)
+	//nolint:errname,err113,gochecknoglobals // Preserve the established exported default error contract.
 	DefaultErrNotFound = NewError(
-		fmt.Errorf("not found"), StatusNotFound, MsgNotFound,
+		errors.New("not found"), StatusNotFound, MsgNotFound,
 	)
+	//nolint:errname,err113,gochecknoglobals // Preserve the established exported default error contract.
 	DefaultErrInternalError = NewError(
-		fmt.Errorf("internal error"), StatusInternalError, MsgInternalErr,
+		errors.New("internal error"), StatusInternalError, MsgInternalErr,
 	)
 )
 

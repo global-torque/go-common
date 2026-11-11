@@ -9,17 +9,23 @@ import (
 
 // RequiredString is a required string env value that rejects missing, empty,
 // or whitespace-only input.
+//
+//nolint:recvcheck // Decode mutates pointers while String supports ordinary values.
 type RequiredString string
 
-var requiredStringType = reflect.TypeOf(RequiredString(""))
+//nolint:gochecknoglobals // Immutable type metadata is cached for recursive validation.
+var requiredStringType = reflect.TypeFor[RequiredString]()
 
 // Decode implements envconfig.Decoder.
 func (s *RequiredString) Decode(value string) error {
 	value = strings.TrimSpace(value)
 	if value == "" {
+		//nolint:err113 // Decoder errors are created per rejected environment value.
 		return errors.New("missing value")
 	}
+
 	*s = RequiredString(value)
+
 	return nil
 }
 
@@ -40,6 +46,7 @@ func validateRequiredStringsValue(value reflect.Value, path string) error {
 	for value.Kind() == reflect.Pointer {
 		if value.IsNil() {
 			if value.Type().Elem() == requiredStringType {
+				//nolint:err113 // The field path is part of the validation contract.
 				return fmt.Errorf("%s is required", path)
 			}
 
@@ -51,6 +58,7 @@ func validateRequiredStringsValue(value reflect.Value, path string) error {
 
 	if value.Type() == requiredStringType {
 		if strings.TrimSpace(value.String()) == "" {
+			//nolint:err113 // The field path is part of the validation contract.
 			return fmt.Errorf("%s is required", path)
 		}
 
@@ -62,7 +70,7 @@ func validateRequiredStringsValue(value reflect.Value, path string) error {
 	}
 
 	valueType := value.Type()
-	for i := 0; i < value.NumField(); i++ {
+	for i := range value.NumField() {
 		field := valueType.Field(i)
 		if field.PkgPath != "" {
 			continue
@@ -73,7 +81,8 @@ func validateRequiredStringsValue(value reflect.Value, path string) error {
 			fieldPath = path + "." + field.Name
 		}
 
-		if err := validateRequiredStringsValue(value.Field(i), fieldPath); err != nil {
+		err := validateRequiredStringsValue(value.Field(i), fieldPath)
+		if err != nil {
 			return err
 		}
 	}

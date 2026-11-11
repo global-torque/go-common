@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 // NewPool is constructor for pgxpool.Pool
 func NewPool(ctx context.Context) (*pgxpool.Pool, error) {
 	log := logger.NewComponentLogger(ctx, pkgName)
+
 	pgConfig, err := GetConfigPool(log)
 	if err != nil {
 		return nil, err
@@ -29,7 +31,8 @@ func NewPool(ctx context.Context) (*pgxpool.Pool, error) {
 // NewPoolFromConfig is constructor for pgxpool.Pool
 func NewPoolFromConfig(ctx context.Context, pgConfig *pgxpool.Config, log logger.Logger) (*pgxpool.Pool, error) {
 	if pgConfig == nil {
-		return nil, fmt.Errorf("pgx pool config is nil")
+		//nolint:err113 // Preserve the constructor's established error text and identity behavior.
+		return nil, errors.New("pgx pool config is nil")
 	}
 
 	cfg := pgConfig.Copy()
@@ -40,21 +43,25 @@ func NewPoolFromConfig(ctx context.Context, pgConfig *pgxpool.Config, log logger
 
 func newPool(ctx context.Context, pgConfig *pgxpool.Config, log logger.Logger, retries int) (*pgxpool.Pool, error) {
 	if retries < 0 {
-		return nil, fmt.Errorf("db max retries must be non-negative")
+		//nolint:err113 // Preserve the constructor's established error text and identity behavior.
+		return nil, errors.New("db max retries must be non-negative")
 	}
 
 	pg, err := backoff.RetryWithData(
 		func() (*pgxpool.Pool, error) {
 			log.Debug().Msg("Connecting to db")
+
 			pool, poolErr := pgxpool.NewWithConfig(ctx, pgConfig)
 			if poolErr != nil {
 				log.Error().Err(poolErr).Msg("Failed to create connection pool")
 				return nil, poolErr
 			}
 
-			if pingErr := pool.Ping(ctx); pingErr != nil {
+			pingErr := pool.Ping(ctx)
+			if pingErr != nil {
 				pool.Close()
 				log.Error().Err(pingErr).Msg("Failed to ping db")
+
 				return nil, pingErr
 			}
 
@@ -89,7 +96,9 @@ func GetConfigPool(log logger.Logger) (*pgxpool.Config, error) {
 	}
 
 	configureConnTracing(pgConfig.ConnConfig, cfg.LogLevel, log)
+	//nolint:gosec // G115: validated DB connection limits use pgx's int32 fields.
 	pgConfig.MaxConns = int32(cfg.MaxConnections)
+	//nolint:gosec // G115: validated DB connection limits use pgx's int32 fields.
 	pgConfig.MinConns = int32(cfg.MinConnections)
 	pgConfig.MaxConnLifetime = fmtDurationSeconds(cfg.MaxConnLifetime)
 
@@ -100,6 +109,7 @@ func configureConnTracing(pgConfig *pgx.ConnConfig, logLevel string, log logger.
 	pgxLogLevel, err := tracelog.LogLevelFromString(strings.ToLower(logLevel))
 	if err != nil {
 		log.Warn().Err(fmt.Errorf("wrong level %q: %w", logLevel, err)).Msg("cannot parse pgx log level")
+
 		pgxLogLevel = tracelog.LogLevelNone
 	}
 
@@ -116,7 +126,8 @@ func GetPoolConnString(cfg *Config) string {
 func wrapAfterConnect(next func(context.Context, *pgx.Conn) error) func(context.Context, *pgx.Conn) error {
 	return func(ctx context.Context, conn *pgx.Conn) error {
 		if next != nil {
-			if err := next(ctx, conn); err != nil {
+			err := next(ctx, conn)
+			if err != nil {
 				return err
 			}
 		}
@@ -125,11 +136,14 @@ func wrapAfterConnect(next func(context.Context, *pgx.Conn) error) func(context.
 	}
 }
 
-func setSessionTimeZone(ctx context.Context, conn interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-},
+func setSessionTimeZone(
+	ctx context.Context,
+	conn interface {
+		Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	},
 ) error {
-	if _, err := conn.Exec(ctx, "SET TIME ZONE 'UTC'"); err != nil {
+	_, err := conn.Exec(ctx, "SET TIME ZONE 'UTC'")
+	if err != nil {
 		return fmt.Errorf("set db session time zone: %w", err)
 	}
 

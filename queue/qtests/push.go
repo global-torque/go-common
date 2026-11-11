@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/global-torque/go-common/httputils/v2"
-	"github.com/global-torque/go-common/queue/v2/pclient"
-	"github.com/global-torque/go-common/queue/v2/pubsubpush"
+	"github.com/global-torque/go-common/queue/v3/pclient"
+	"github.com/global-torque/go-common/queue/v3/pubsubpush"
 	"github.com/global-torque/go-common/tests/v2"
 )
 
@@ -36,6 +36,7 @@ func SendPushTo(host, port, path string, msg any, attrs map[string]string) tests
 		if err != nil {
 			return fmt.Errorf("marshal push payload: %w", err)
 		}
+
 		envelope := pubsubpush.PushRequest{
 			Message: pubsubpush.PushMessage{
 				MessageID:   fmt.Sprintf("test-%d", time.Now().UnixNano()),
@@ -44,10 +45,12 @@ func SendPushTo(host, port, path string, msg any, attrs map[string]string) tests
 				Data:        data,
 			},
 		}
+
 		body, err := json.Marshal(envelope)
 		if err != nil {
 			return fmt.Errorf("marshal push envelope: %w", err)
 		}
+
 		return tests.SendHTTPRequest(httputils.Request{
 			Host:    host,
 			Port:    port,

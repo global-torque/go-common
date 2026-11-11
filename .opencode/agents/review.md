@@ -1,5 +1,5 @@
 ---
-description: Reviews Go backend changes for concrete correctness and regression risks.
+description: Reviews go-common changes for correctness, compatibility, and regression risks.
 mode: subagent
 permissions:
   - action: edit
@@ -15,10 +15,10 @@ permissions:
 
 Read `AGENTS.md`, applicable skills, supplied requirements, complete relevant
 diff (including task-owned untracked files), callers and tests. Review
-transport/API contract changes, authorization boundaries already in scope,
-go-common errors/validation, Fx wiring, SQL nullability and transactions,
-provider failure mapping, event dedupe, idempotency and chain reconciliation.
-Do not edit, run tests, delegate or invent findings.
+module ownership, exported API and behavior, dependency changes, configuration,
+context keys, errors and validation, Echo/Fx wiring, SQL and transactions,
+queue acknowledgement and dedupe, concurrency, tests, versioning, and consumer
+impact. Do not edit, run tests, delegate, or invent findings.
 
 Return stable finding IDs ordered by severity with realistic trigger, impact,
 path/line evidence and a narrow proving check. State inspected boundaries and

@@ -2,7 +2,6 @@ package dbtests
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -30,13 +29,14 @@ func RawSQL(query string) tests.SomeAction {
 		query = strings.ReplaceAll(query, "  ", " ")
 
 		_, err := getDBPool(t).Pool.Exec(context.Background(), query)
+
 		return err
 	}
 }
 
 func SQL(query string, expected ...tests.ExpectedResult) tests.SomeAction {
 	return func(t tests.TestContext) error {
-		var res map[string]interface{}
+		var res map[string]any
 
 		query = strings.ReplaceAll(query, "\t", " ")
 		query = strings.ReplaceAll(query, "\n", " ")
@@ -56,11 +56,14 @@ func SQL(query string, expected ...tests.ExpectedResult) tests.SomeAction {
 			if err == nil && resultsMatch(res, expected...) {
 				break
 			}
+
 			if try >= maxQueryRetries {
 				break
 			}
+
 			time.Sleep(sqlRetryInterval * time.Millisecond)
 		}
+
 		if err != nil {
 			return errors.Wrapf(err, "for sql: %s", query)
 		}
@@ -69,10 +72,10 @@ func SQL(query string, expected ...tests.ExpectedResult) tests.SomeAction {
 			for key, value := range exp {
 				// ToDo:
 				// Find library to have colorful compare for maps
-				expValue, ok := res[key]
-				if assert.True(t.T, ok, fmt.Sprintf("Expected column %s not exist in result", key)) {
-					value = tests.AllowAny(expValue, value)
-					assert.Equal(t.T, value, expValue, key)
+				actualValue, ok := res[key]
+				if assert.True(t.T, ok, "Expected column %s not exist in result", key) {
+					value = tests.AllowAny(actualValue, value)
+					assert.Equal(t.T, value, actualValue, key)
 				}
 			}
 		}
@@ -84,17 +87,19 @@ func SQL(query string, expected ...tests.ExpectedResult) tests.SomeAction {
 // resultsMatch reports whether every expected key is present in res and equal
 // under tests.AllowAny (the same comparison SQL asserts with). Used to decide
 // whether to keep retrying; it never fails the test itself.
-func resultsMatch(res map[string]interface{}, expected ...tests.ExpectedResult) bool {
+func resultsMatch(res map[string]any, expected ...tests.ExpectedResult) bool {
 	for _, exp := range expected {
 		for key, value := range exp {
 			actual, ok := res[key]
 			if !ok {
 				return false
 			}
+
 			if !reflect.DeepEqual(tests.AllowAny(actual, value), actual) {
 				return false
 			}
 		}
 	}
+
 	return true
 }

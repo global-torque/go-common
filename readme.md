@@ -91,9 +91,9 @@ domain -> standard library where practical
 
 ### Domain-Event Flow
 
-1. `go-common/queue/v2/domainevents` defines the versioned transactional-outbox
+1. `go-common/queue/v3/domainevents` defines the versioned transactional-outbox
    contract.
-2. `go-common/queue/v2/pubsubpush` strictly validates the Pub/Sub envelope,
+2. `go-common/queue/v3/pubsubpush` strictly validates the Pub/Sub envelope,
    exact subscription, transport metadata, event payload, and delivery
    metadata.
 3. The service port maps the validated event to an immutable application
@@ -167,7 +167,7 @@ is published independently with a component-prefixed semantic version tag:
 ```text
 github.com/global-torque/go-common/db/v2     -> db/v2.0.2
 github.com/global-torque/go-common/orm/v2    -> orm/v2.0.2
-github.com/global-torque/go-common/queue/v2  -> queue/v2.0.11
+github.com/global-torque/go-common/queue/v3  -> queue/v3.x
 ```
 
 Use `go.work` for local cross-module development. Run repository validation
@@ -178,6 +178,9 @@ from the root:
 ./make.sh lint
 ./make.sh test
 ```
+
+Root lint runs read-only in every module. Use `./make.sh lint --fix` only when
+you intentionally want formatter and linter fixes.
 
 For a release, validate the exact component commit, create an annotated
 `<component>/vX.Y.Z` tag, push that ref, and verify that the version resolves

@@ -81,6 +81,8 @@ github.com/global-torque/go-common/logger/v2 v2.0.1/go.mod h1:tqH+ua7zIVvv3n+MLe
 github.com/global-torque/go-common/queue/v2 v2.0.1/go.mod h1:rsaKe3q97iUGWUHhqWpHc4utdAvvG/0ToxdTyFNHmjc=
 github.com/global-torque/go-common/queue/v2 v2.1.0 h1:amMLR8uGrHfdI1YNf/ODaR1Al62/90lO07QSl0n80pM=
 github.com/global-torque/go-common/queue/v2 v2.1.0/go.mod h1:1WiG+BJ2FEHLm7cBtrfOGSpgioqu50cLkpaKvkZCc/Y=
+github.com/global-torque/go-common/queue/v3 v3.0.0 h1:H2YGLef22ocXQgsKDVSZOXotfE3FQc/PJd3A7R1oDak=
+github.com/global-torque/go-common/queue/v3 v3.0.0/go.mod h1:u9R+7dJhur++1HMojKI4/wCCQaLeAGIfEN7PGi5qCqE=
 github.com/global-torque/go-common/response/v2 v2.0.1 h1:nTtkdPl+fxkk0G37iaujCu9q/artVDNVcJSfDfbJo0g=
 github.com/global-torque/go-common/response/v2 v2.0.1/go.mod h1:ktveLjrLJyBULKaJqjhzETfYOYwB6+00LRiN1U1QBCk=
 github.com/global-torque/go-common/tests/v2 v2.0.1 h1:k/YdOw+RO/TTd4zO3mbPs/R8pH7dQvPkuQ+ThbFzI68=
@@ -175,6 +177,8 @@ github.com/labstack/echo/v4 v4.15.4 h1:DL45vVYa+BWE+XuW+zZNd9H0YEdZ80UAWJGcTVW4E
 github.com/labstack/echo/v4 v4.15.4/go.mod h1:CuMetKIRwsuO/qlAgMq+KTAalwGoB/h4tC+yPdrTj1g=
 github.com/labstack/echo/v4 v4.16.2 h1:WFPVqfogOZGH4dTr1UCIB1sqjFIQ/k7vIk5ByL6oWjY=
 github.com/labstack/echo/v4 v4.16.2/go.mod h1:V/EQaTVHYJH92QhbQe7kFQ4mjgcjxLQQUQtAN87zZdw=
+github.com/labstack/echo/v5 v5.4.2 h1:6Jk4ur2Sc7R6vH3DflrvfWmyrf9xX0yosFKBn+/8nZA=
+github.com/labstack/echo/v5 v5.4.2/go.mod h1:4iEGNQiPPZnkfYpNR/L6fINd3NLiGWUD5+eBotFALas=
 github.com/labstack/gommon v0.5.0 h1:6VSQ2NOzsnEJ5W6+84E0RbcaDDmgB6NIAzWCczTEe6c=
 github.com/labstack/gommon v0.5.0/go.mod h1:Rzlg7HHy1maLfzBYGg9NZcVuz1sA68HHhLjhcEllYE0=
 github.com/leanovate/gopter v0.2.11 h1:vRjThO1EKPb/1NsDXuDrzldR28RLkBflWYcU9CvzWu4=

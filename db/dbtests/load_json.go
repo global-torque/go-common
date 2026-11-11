@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"reflect"
-	"strconv"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -21,6 +20,7 @@ func (f FixturesManager) updateSeqNum(fixture Fixture) error {
 	)
 
 	_, err := f.db.Exec(context.Background(), query)
+
 	return err
 }
 
@@ -45,11 +45,14 @@ func (f FixturesManager) LoadFixture(tableName, fileName string) error {
 	if err != nil {
 		return err
 	}
-	var inputData []map[string]interface{}
+
+	var inputData []map[string]any
+
 	err = json.NewDecoder(file).Decode(&inputData)
 	if err != nil {
 		return err
 	}
+
 	if len(inputData) == 0 {
 		return err
 	}
@@ -60,20 +63,22 @@ func (f FixturesManager) LoadFixture(tableName, fileName string) error {
 	}
 
 	var totalInserted int64
+
 	for rowID, row := range inputData {
-		var valuePlaceholders string
+		valuePlaceholders := make([]string, 0, len(row))
 		fields := make([]string, 0, len(row))
-		vals := make([]interface{}, 0, len(row))
+		vals := make([]any, 0, len(row))
+
 		var i int
+
 		for k, v := range row {
 			if _, ok := cols[k]; !ok {
 				continue
 			}
+
 			i++
-			if i > 1 {
-				valuePlaceholders += ","
-			}
-			valuePlaceholders += "$" + strconv.Itoa(i)
+
+			valuePlaceholders = append(valuePlaceholders, fmt.Sprintf("$%d", i))
 			fields = append(fields, `"`+k+`"`)
 
 			if v != nil {
@@ -86,23 +91,36 @@ func (f FixturesManager) LoadFixture(tableName, fileName string) error {
 				// handle json/jsonb
 				case reflect.TypeOf(v).Kind() == reflect.Map:
 					b := bytes.NewBuffer(nil)
+
 					err = json.NewEncoder(b).Encode(v)
 					if err != nil {
 						file.Close()
+
 						err2 := fmt.Errorf("failed to encode json field %s: %w", k, err)
+
 						return err2
 					}
+
 					v = b.String()
 				}
 			}
+
 			vals = append(vals, v)
 		}
-		q := fmt.Sprintf(`INSERT INTO %s (%s) VALUES (%s)`, tableName, strings.Join(fields, ","), valuePlaceholders)
+
+		q := fmt.Sprintf(
+			`INSERT INTO %s (%s) VALUES (%s)`,
+			tableName,
+			strings.Join(fields, ","),
+			strings.Join(valuePlaceholders, ","),
+		)
+
 		ct, err := f.db.Exec(context.Background(), q, vals...)
 		if err != nil {
 			err2 := fmt.Errorf("failed to insert row #%d: %w\n\nquery: %s\n\nvals: %+v", rowID, err, q, vals)
 			return err2
 		}
+
 		totalInserted += ct.RowsAffected()
 	}
 
@@ -123,22 +141,28 @@ func (f FixturesManager) columns(dbName, tableName string) (map[string]string, e
 		return nil, errors.Wrap(err, "query failed")
 	}
 	defer rows.Close()
+
 	cols := make(map[string]string)
+
 	for rows.Next() {
 		var n, t string
+
 		err = rows.Scan(&n, &t)
 		if err != nil {
 			return nil, errors.Wrap(err, "scan failed")
 		}
+
 		cols[n] = t
 	}
+
 	return cols, nil
 }
 
 func GetAbsPath(relativePath string) string {
 	currentDir, _ := os.Getwd()
 
-	if _, err := os.Stat(currentDir + "/tests"); os.IsNotExist(err) {
+	_, statErr := os.Stat(currentDir + "/tests")
+	if os.IsNotExist(statErr) {
 		if path.Base(currentDir) != "tests" {
 			currentDir = path.Dir(currentDir)
 		}

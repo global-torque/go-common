@@ -1,7 +1,7 @@
 package server
 
 import (
-	"github.com/global-torque/go-common/server/v2/route"
+	"github.com/global-torque/go-common/server/v3/route"
 	"go.uber.org/fx"
 )
 
@@ -11,6 +11,7 @@ func InitHandlerGroups(srv *HTTPServer, rg route.ConfiguratorIn) {
 	}
 }
 
+//nolint:ireturn // Fx exposes module composition through its Option interface.
 func NewHandlerGroups(groups ...any) fx.Option {
 	//nolint:prealloc
 	var annotates []any

@@ -58,19 +58,23 @@ func New(ctx context.Context) (*Client, error) {
 
 func (b *Client) CreateTopic(ctx context.Context, name string) (*pubsubpb.Topic, error) {
 	b.log.Trace().Msgf("creating topic %s", name)
+
 	if b.client == nil {
 		return nil, ErrNotConnected
 	}
+
 	topic, err := b.client.TopicAdminClient.CreateTopic(ctx, &pubsubpb.Topic{Name: b.topicPath(name)})
 	if err != nil {
 		b.log.Error().Err(err).Interface("name", name).Msg(ErrTopicCreate.Error())
 		return nil, fmt.Errorf("%w: %w", ErrTopicCreate, err)
 	}
+
 	return topic, nil
 }
 
 func (b *Client) DeleteTopic(ctx context.Context, name string) error {
 	b.log.Trace().Msgf("deleting topic %s", name)
+
 	if b.client == nil {
 		return ErrNotConnected
 	}
@@ -79,11 +83,13 @@ func (b *Client) DeleteTopic(ctx context.Context, name string) error {
 	if status.Code(err) == codes.NotFound {
 		return nil
 	}
+
 	return err
 }
 
 func (b *Client) DeleteSubscription(ctx context.Context, name string) error {
 	b.log.Trace().Msgf("deleting subscription %s", name)
+
 	if b.client == nil {
 		return ErrNotConnected
 	}
@@ -94,11 +100,13 @@ func (b *Client) DeleteSubscription(ctx context.Context, name string) error {
 	if status.Code(err) == codes.NotFound {
 		return nil
 	}
+
 	return err
 }
 
 func (b *Client) CreateSubscription(ctx context.Context, name, topic string) (*pubsubpb.Subscription, error) {
 	b.log.Trace().Msgf("creating subscription %s", name)
+
 	if b.client == nil {
 		return nil, ErrNotConnected
 	}
@@ -116,6 +124,7 @@ func (b *Client) CreateSubscription(ctx context.Context, name, topic string) (*p
 		b.log.Error().Err(err).Interface("name", name).Msg(ErrCreateSubscription.Error())
 		return nil, fmt.Errorf("%w: %w", ErrCreateSubscription, err)
 	}
+
 	return sub, nil
 }
 
@@ -128,9 +137,11 @@ func (b *Client) TopicExist(ctx context.Context, topic string) (bool, error) {
 	if err == nil {
 		return true, nil
 	}
+
 	if status.Code(err) == codes.NotFound {
 		return false, nil
 	}
+
 	return false, err
 }
 
@@ -145,15 +156,18 @@ func (b *Client) SubscriptionExist(ctx context.Context, sub string) (bool, error
 	if err == nil {
 		return true, nil
 	}
+
 	if status.Code(err) == codes.NotFound {
 		return false, nil
 	}
+
 	return false, err
 }
 
 func (b *Client) Close() {
 	if b.client != nil {
-		if err := b.client.Close(); err != nil {
+		err := b.client.Close()
+		if err != nil {
 			b.log.Error().Err(err).Msg(ErrCloseConnection.Error())
 		}
 	}

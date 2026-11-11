@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/global-torque/go-common/queue/v2/pclient"
+	"github.com/global-torque/go-common/queue/v3/pclient"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -281,6 +281,9 @@ func requireCanonicalPostgresFixture(t *testing.T, ctx context.Context, conn *pg
 		}
 	}
 
+	if presentCount == 0 {
+		t.Skip("external PostgreSQL fixture unavailable: migration tracking and business_events tables are absent")
+	}
 	if presentCount != len(names) {
 		states := make([]string, 0, len(names))
 		for i, name := range names {

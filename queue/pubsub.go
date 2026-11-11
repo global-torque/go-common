@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/global-torque/go-common/logger/v2"
-	"github.com/global-torque/go-common/queue/v2/pclient"
+	"github.com/global-torque/go-common/queue/v3/pclient"
 )
 
 const (
@@ -126,7 +126,9 @@ func (p *PubSubListener) Start(ctx context.Context) error {
 	if p == nil || p.client == nil {
 		return pclient.ErrNotConnected
 	}
+
 	if ctx == nil {
+		//nolint:contextcheck // A nil startup context intentionally selects an independent listener lifetime.
 		ctx = context.Background()
 	}
 
@@ -148,16 +150,20 @@ func (p *PubSubListener) Start(ctx context.Context) error {
 		case "webhooks":
 			cb := p.dedupWebhooks(br.Topic, br.WebhooksListener)
 			p.wg.Add(1)
+			//nolint:modernize // Explicit Add and Done preserve the established listener lifecycle.
 			go func() {
 				defer p.wg.Done()
+
 				p.runListener(ctx, br.Name, br.Subscription, func(ctx context.Context) error {
 					return p.client.ListenWebhooks(ctx, br.Subscription, br.Topic, cb)
 				})
 			}()
 		case "messages":
 			p.wg.Add(1)
+			//nolint:modernize // Explicit Add and Done preserve the established listener lifecycle.
 			go func() {
 				defer p.wg.Done()
+
 				p.runListener(ctx, br.Name, br.Subscription, func(ctx context.Context) error {
 					return p.client.ListenRawMsgs(ctx, br.Subscription, br.Topic, br.MsgsListener)
 				})
@@ -172,10 +178,13 @@ func (p *PubSubListener) Close() {
 	if p == nil {
 		return
 	}
+
 	if p.cancel != nil {
 		p.cancel()
 	}
+
 	p.wg.Wait()
+
 	if p.client != nil {
 		p.client.Close()
 	}
@@ -186,10 +195,12 @@ func (p *PubSubListener) Close() {
 // valid, otherwise the reconnectWindow default.
 func reconnectWindowDur() time.Duration {
 	if v := os.Getenv("PUBSUB_RECONNECT_WINDOW"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+		d, err := time.ParseDuration(v)
+		if err == nil && d > 0 {
 			return d
 		}
 	}
+
 	return reconnectWindow
 }
 
@@ -201,7 +212,13 @@ func reconnectWindowDur() time.Duration {
 // reconnectWindow — e.g. the subscription was deleted and never recreated —
 // runListener panics so the process is restarted by its supervisor instead of
 // silently busy-looping forever.
-func (p *PubSubListener) runListener(ctx context.Context, name, subscription string, listen func(context.Context) error) {
+//
+//nolint:funcorder // Keep reconnect behavior adjacent to its timing policy and lifecycle methods.
+func (p *PubSubListener) runListener(
+	ctx context.Context,
+	name, subscription string,
+	listen func(context.Context) error,
+) {
 	var failingSince time.Time
 
 	for {
@@ -212,11 +229,13 @@ func (p *PubSubListener) runListener(ctx context.Context, name, subscription str
 		}
 
 		start := time.Now()
+
 		err := listen(ctx)
 		if err == nil {
 			// Graceful stop (context cancelled).
 			return
 		}
+
 		if ctx.Err() != nil {
 			return
 		}
@@ -226,6 +245,7 @@ func (p *PubSubListener) runListener(ctx context.Context, name, subscription str
 		if time.Since(start) >= healthyRunTime {
 			failingSince = time.Time{}
 		}
+
 		if failingSince.IsZero() {
 			failingSince = start
 		}
@@ -246,6 +266,7 @@ func (p *PubSubListener) runListener(ctx context.Context, name, subscription str
 			Str("subscription", subscription).
 			Dur("down_for", downFor).
 			Msg("pubsub listener disconnected, reconnecting")
+
 		select {
 		case <-time.After(reconnectDelay):
 		case <-ctx.Done():
@@ -264,6 +285,7 @@ func attemptOf(a *int) int {
 	if a == nil {
 		return 0
 	}
+
 	return *a
 }
 
@@ -275,20 +297,27 @@ func (p *PubSubListener) dedupWebhooks(
 	if p.deduper == nil || fn == nil {
 		return fn
 	}
+
 	return func(ctx context.Context, msg pclient.Webhook) error {
 		claimed, err := p.deduper.Claim(ctx, p.service, topic, msg.ID, attemptOf(msg.Attempt))
 		if err != nil {
 			return err
 		}
+
 		if !claimed {
 			return nil
 		}
-		if herr := fn(ctx, msg); herr != nil {
-			if merr := p.deduper.MarkFailed(ctx, p.service, msg.ID, herr.Error()); merr != nil {
-				p.log.Error().Err(merr).Str("msg_id", msg.ID).Msg("cannot mark message failed")
+
+		handlerErr := fn(ctx, msg)
+		if handlerErr != nil {
+			markErr := p.deduper.MarkFailed(ctx, p.service, msg.ID, handlerErr.Error())
+			if markErr != nil {
+				p.log.Error().Err(markErr).Str("msg_id", msg.ID).Msg("cannot mark message failed")
 			}
-			return herr
+
+			return handlerErr
 		}
+
 		return p.deduper.MarkProcessed(ctx, p.service, msg.ID)
 	}
 }

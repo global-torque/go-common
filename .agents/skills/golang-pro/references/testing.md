@@ -1,5 +1,67 @@
 # Testing and Benchmarking
 
+## Testing Flow
+
+Prefer the repository's canonical test wrapper as the source of truth. When a
+repo provides `./make.sh test`, use it instead of raw `go test`. Test wrappers
+often set build tags, environment files, dependency startup, package
+parallelism, migrations, emulators, or containerized services.
+
+Use this flow:
+
+1. Run a focused wrapper target while iterating.
+2. Run the nearest suite that exercises the changed layer.
+3. Run `./make.sh test` before calling the change done, when the environment
+   supports it.
+
+For this repository, the root wrapper traverses all modules; it forwards test
+flags to each module:
+
+```sh
+./make.sh test -run TestRuleName
+./make.sh test -race
+```
+
+Use named suite arguments only with wrappers that explicitly support them.
+
+Use raw `go test` only when the repository has no wrapper, the wrapper cannot
+express the diagnostic you need, or the wrapper itself is being investigated. If
+you do use raw `go test`, mirror the wrapper's build tags, env, package
+parallelism, and dependency setup.
+
+Honor repository defaults:
+
+- Preserve required build tags for mocks, integration modes, or provider
+  selection.
+- Preserve environment-file loading conventions.
+- Preserve package parallelism settings when tests share databases, ports,
+  queues, fixtures, or emulators.
+- Prefer `-count=1` when debugging stateful or cached failures.
+- Report the exact command run and any environment blocker when the full suite
+  cannot run.
+
+## Layered Test Strategy
+
+Match tests to architectural risk:
+
+- Domain tests should be fast unit tests with no database, transport, provider,
+  or server startup. Exercise invariants, value objects, factories, and state
+  transitions.
+- Application/use-case tests should use mocks or fakes for repositories,
+  publishers, and third-party ports. Assert orchestration, transaction behavior,
+  event publication, and error mapping.
+- Adapter tests should cover persistence/provider mapping, transactions,
+  retries, idempotency, and external error translation. Use local emulators,
+  test containers, httptest servers, or build-tagged integration tests.
+- Port tests should cover decoding, validation, auth, status codes, response
+  shape, and conversion into commands/queries.
+- End-to-end tests should be few, explicit, and isolated. Use them for critical
+  wiring and external contract confidence, not every branch.
+
+For DDD/Clean Architecture code, add tests in this order: domain rule,
+application command/query, adapter contract or integration test when the
+external boundary matters, then port/component test for edge behavior.
+
 ## Table-Driven Tests
 
 ```go
@@ -109,35 +171,78 @@ func cleanupTestDB(t *testing.T, db *DB) {
 }
 ```
 
-## Mocking with Interfaces
+## Mocking And Test Doubles
+
+- Do not add runtime dev/test flags or test-only branches in production
+  business code. Select behavior through interfaces, dependency injection, or
+  build tags.
+- Mock at the port boundary. Create or narrow an interface for the caller, then
+  provide a mock implementation that satisfies that interface.
+- Prefer deterministic fakes for domain/application tests and `httptest.Server`
+  or local emulators for HTTP/provider adapters.
+- Prefer partial mocks that compose the real interface with a `Base` field and
+  override selected behavior with `FooFunc` callbacks when a large interface is
+  unavoidable.
+- Do not copy production adapter logic into mocks. For each method, call
+  `FooFunc` when set, delegate to `Base` when available, then return a safe
+  zero value or an explicit "not implemented" error.
+- Keep compile-time checks such as `var _ EmailSender = (*MockEmailSender)(nil)`.
+- Make mocks deterministic: stable IDs, timestamps controlled by injected
+  clocks, fixed hashes/addresses/tokens, and predictable errors.
+- Avoid mocks that silently accept invalid inputs if the real provider would
+  reject them; lightweight validation catches integration drift.
+- Do not add runtime dev/test flags or test-only branches in production code. Select behavior through interfaces and dependency injection.
+- Mock at the port boundary. Create or narrow an interface for the caller, then provide a mock implementation that satisfies that interface.
+- Prefer partial mocks that compose the real interface with a `Base` field and override selected behavior with `FooFunc` callbacks.
+- Do not copy production adapter logic into mocks. For each method, call `FooFunc` when set, delegate to `Base` when available, then return a safe zero value.
+- Keep compile-time checks such as `var _ webhooks.Alchemy = (*Alchemy)(nil)`.
+- Follow `internal/adapters/webhooks/mocks/alchemy.go`: it satisfies `webhooks.Alchemy`, delegates unset methods to `Base`, and only replaces the external Alchemy behavior a test needs.
 
 ```go
 // Interface to mock
 type EmailSender interface {
     Send(to, subject, body string) error
+    ValidateAddress(address string) error
 }
 
-// Mock implementation
+// Partial mock implementation
 type MockEmailSender struct {
-    SentEmails []Email
-    ShouldFail bool
+    Base                EmailSender
+    SendFunc            func(to, subject, body string) error
+    ValidateAddressFunc func(address string) error
 }
 
-type Email struct {
-    To, Subject, Body string
-}
+var _ EmailSender = (*MockEmailSender)(nil)
 
 func (m *MockEmailSender) Send(to, subject, body string) error {
-    if m.ShouldFail {
-        return fmt.Errorf("failed to send email")
+    if m.SendFunc != nil {
+        return m.SendFunc(to, subject, body)
     }
-    m.SentEmails = append(m.SentEmails, Email{to, subject, body})
+    if m.Base != nil {
+        return m.Base.Send(to, subject, body)
+    }
     return nil
 }
 
-// Test using mock
+func (m *MockEmailSender) ValidateAddress(address string) error {
+    if m.ValidateAddressFunc != nil {
+        return m.ValidateAddressFunc(address)
+    }
+    if m.Base != nil {
+        return m.Base.ValidateAddress(address)
+    }
+    return nil
+}
+
+// Test overrides only the behavior it needs.
 func TestUserService_Register(t *testing.T) {
-    mockSender := &MockEmailSender{}
+    sentTo := ""
+    mockSender := &MockEmailSender{
+        SendFunc: func(to, subject, body string) error {
+            sentTo = to
+            return nil
+        },
+    }
     service := NewUserService(mockSender)
 
     err := service.Register("user@example.com")
@@ -145,16 +250,75 @@ func TestUserService_Register(t *testing.T) {
         t.Fatalf("Register failed: %v", err)
     }
 
-    if len(mockSender.SentEmails) != 1 {
-        t.Errorf("expected 1 email sent, got %d", len(mockSender.SentEmails))
-    }
-
-    email := mockSender.SentEmails[0]
-    if email.To != "user@example.com" {
-        t.Errorf("expected email to user@example.com, got %s", email.To)
+    if sentTo != "user@example.com" {
+        t.Errorf("expected email to user@example.com, got %s", sentTo)
     }
 }
 ```
+
+## Third-Party Mocks
+
+Normal local and CI tests should not require live third-party credentials,
+provider availability, or real network calls.
+
+Guidelines:
+
+- Hide each third-party system behind an application-owned interface.
+- Keep SDK types and provider payloads in adapters.
+- Use dependency injection or build tags to switch between real and mock
+  providers.
+- Use dummy env values only for startup validation; mocks should not contact
+  the real provider with those values.
+- Emulate business-relevant provider behavior, not every provider detail.
+- Return deterministic provider IDs, transaction hashes, addresses, URLs, and
+  status transitions.
+- Include failure paths: invalid input, declined operation, retryable error,
+  permanent error, timeout/cancellation, and missing configuration.
+- Keep opt-in live/E2E tests separate with explicit tags, scripts, env guards,
+  and documentation.
+
+Example build-tag provider split:
+
+```go
+//go:build mockprovider
+
+package paymentprovider
+
+func New() PaymentProvider {
+    return NewMock()
+}
+```
+
+```go
+//go:build !mockprovider
+
+package paymentprovider
+
+func New() PaymentProvider {
+    return NewReal()
+}
+```
+
+Run through the repo wrapper when it supports tag overrides:
+
+```sh
+TEST_GO_TAGS=mockprovider ./make.sh test
+```
+
+## Fixtures And Env Files
+
+Use fixtures and env files to make integration tests reproducible:
+
+- Keep test env files minimal and scoped to the suite that uses them.
+- Do not commit real secrets; use local dummy values for mocked providers.
+- Keep fixture IDs deterministic and stable when assertions depend on them.
+- Load foreign-key parents before children.
+- Use empty fixtures or cleanup SQL for tables that must be reset.
+- Prefer per-test setup/cleanup over relying on leftover state.
+- Avoid parallel integration tests against a shared database, queue, port, or
+  emulator unless every resource is namespaced per test.
+- Keep golden files and fixtures under `testdata/`, `tests/fixtures/`, or the
+  repository's established fixture location.
 
 ## Benchmarking
 
@@ -291,7 +455,11 @@ func TestCalculate(t *testing.T) {
 ## Race Detector
 
 ```go
-// Run with: go test -race
+// Prefer the repo wrapper when available:
+// ./make.sh test -race
+//
+// Fallback only when no wrapper exists:
+// go test -race
 
 func TestConcurrentAccess(t *testing.T) {
     var counter int
@@ -370,7 +538,7 @@ var update = flag.Bool("update", false, "update golden files")
 
 ```go
 // integration_test.go
-// +build integration
+//go:build integration
 
 package myapp
 
@@ -439,12 +607,14 @@ func ExampleKeys() {
 
 | Command | Description |
 |---------|-------------|
-| `go test` | Run tests |
-| `go test -v` | Verbose output |
-| `go test -run TestName` | Run specific test |
+| `./make.sh test` | Preferred full test flow when available |
+| `./make.sh test -run TestName` | Run a specific test across all modules in this repository |
+| `./make.sh test -race` | Run the race detector across all modules in this repository |
+| `go test` | Fallback only when no repo wrapper exists or wrapper diagnosis requires it |
+| `go test -run TestName` | Fallback focused raw test |
 | `go test -bench .` | Run benchmarks |
 | `go test -cover` | Show coverage |
-| `go test -race` | Run race detector |
+| `go test -race` | Fallback race detector command |
 | `go test -short` | Skip long tests |
 | `go test -fuzz FuzzName` | Run fuzzing |
 | `go test -cpuprofile cpu.prof` | CPU profiling |

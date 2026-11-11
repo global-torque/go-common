@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
 )
@@ -28,6 +28,7 @@ func ParseJWTPayload(token string) (JWTPayload, error) {
 		pld JWTPayload
 		err error
 	)
+
 	tokenParts := strings.Split(token, ".")
 
 	if three := 3; len(tokenParts) != three {
@@ -43,7 +44,7 @@ func ParseJWTPayload(token string) (JWTPayload, error) {
 }
 
 // SetJWTPayload is a function which set jwt payload to context
-func SetJWTPayload(c echo.Context, pld JWTPayload) {
+func SetJWTPayload(c *echo.Context, pld JWTPayload) {
 	ctx := c.Request().Context()
 	ctx = context.WithValue(ctx, jwtKey, pld)
 
@@ -60,6 +61,7 @@ func GetJWTPayload(ctx context.Context) JWTPayload {
 	if !ok {
 		return JWTPayload{}
 	}
+
 	return pld
 }
 
