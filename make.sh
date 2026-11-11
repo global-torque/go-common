@@ -158,7 +158,7 @@ run_dev() {
 
 run_tests() {
   module_dirs | while IFS= read -r module_dir; do
-    (cd "$module_dir" && TZ=UTC go test -count=1 -p 1 ./... "$@")
+    (cd "$module_dir" && ENV_FILE="${ENV_FILE-$WORK_DIR/.env.tests}" TZ=UTC go test -count=1 -p 1 ./... "$@")
   done
 }
 
