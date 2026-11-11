@@ -28,7 +28,7 @@ jobs:
           ./make.sh lint
           test -z "$(git status --porcelain --untracked-files=all)"
       - name: Static checks
-        run: ./make.sh vet && ./make.sh lint
+        run: ./make.sh vet
 
   tests:
     name: tests
