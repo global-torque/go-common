@@ -21,8 +21,9 @@ func NewDBLogger(log logger.Logger) *Logger {
 }
 
 // Log prints a message
-func (l *Logger) Log(ctx context.Context, level tracelog.LogLevel, msg string, data map[string]interface{}) {
+func (l *Logger) Log(ctx context.Context, level tracelog.LogLevel, msg string, data map[string]any) {
 	var err error
+
 	errMsg, ok := data["err"]
 	if ok {
 		switch val := errMsg.(type) {
@@ -57,11 +58,12 @@ func CleanSQL(query string) string {
 	q = strings.ReplaceAll(q, "\n", " ")
 	q = strings.ReplaceAll(q, "  ", " ")
 	q = strings.ReplaceAll(q, "  ", " ")
+
 	return q
 }
 
 // LogQuery custom method to log SQL, for future use in Log
-func (db *DB) LogQuery(ctx context.Context, query string, args interface{}) {
+func (db *DB) LogQuery(ctx context.Context, query string, args any) {
 	// ToDo
 	// Replace $1,$2 with values
 	q := CleanSQL(query)

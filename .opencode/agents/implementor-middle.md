@@ -1,5 +1,5 @@
 ---
-description: Implements coupled Go application, adapter, and transport changes within evm-api.
+description: Implements coupled changes across related go-common modules.
 mode: subagent
 permissions:
   - action: subagent
@@ -10,16 +10,17 @@ permissions:
     effect: allow
 ---
 
-Assigned tier: middle. Require a handoff with requirements, authorized scope,
-chosen approach, dependencies, and verification. Read `AGENTS.md`, applicable
-skills, callers, and tests. Trace `cmd/` wiring through `internal/ports`,
-`internal/app`, and `internal/adapters`; keep business rules in the application
-and HTTP handlers as transport binding. Reuse go-common packages and existing
-transaction, dedupe and reconciliation paths. Preserve request/event and error
-contracts; update mocks and API/worker tests when behavior changes.
+Assigned tier: middle. Require a handoff with requirements, authorized modules,
+chosen approach, public contracts, dependencies, and verification. Read
+`AGENTS.md`, applicable skills, module files, callers, tests, and `go.work`.
+Trace changes across the actual module dependency graph. Preserve exported API,
+configuration, context, response, HTTP, SQL, and queue contracts unless the
+handoff explicitly authorizes a compatible change. Keep service business rules
+outside go-common. Update direct sibling-module tests when behavior changes.
 
-Edit and check directly without delegating. Do not silently change schema or
-sibling repositories; report new cross-repo or architecture decisions for
-reclassification. Use `./make.sh test` subtargets for focused checks (do not
-parallelize shared-DB integration). Report changed files, actual behavior,
-PASS/FAIL/BLOCKED/NOT RUN commands and gaps. Deployment remains separate.
+Edit and check directly without delegating. Do not silently change module
+major versions, schemas, generated models, or consumer repositories. Report new
+cross-repository or architecture decisions for reclassification. Run focused
+checks from each affected module, then authorized root checks. Report changed
+files, behavior, PASS/FAIL/BLOCKED/NOT RUN commands, and gaps. Publishing and
+deployment remain separate.

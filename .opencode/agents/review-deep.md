@@ -1,5 +1,5 @@
 ---
-description: Deeply reviews EVM operation, database, concurrency and reconciliation behavior.
+description: Deeply reviews go-common DB, ORM, HTTP, queue, concurrency, and lifecycle contracts.
 mode: subagent
 permissions:
   - action: edit
@@ -13,11 +13,13 @@ permissions:
     effect: allow
 ---
 
-Read `AGENTS.md`, relevant skills, requirements, the complete diff and
-surrounding callers. Trace HTTP/PubSub entry points through application use
-cases, transactions and provider adapters; check replay/idempotency, nonce
-ownership, finality, retries, state transitions, custody correctness and
-reconciliation on failure. Inspect fixture/mock behavior and cross-repo schema
-contracts only when affected. Do not edit, run checks or delegate. Return
-stable candidate IDs with severity, reproducible trigger, impact, code
-evidence, proving check and evidence gaps. Avoid hypothetical findings.
+Read `AGENTS.md`, relevant skills, requirements, the complete diff, module
+graph, and surrounding callers. Trace shared behavior through exported APIs,
+middleware, pgx and ORM operations, Pub/Sub callbacks, retries, cancellation,
+cleanup, and lifecycle ownership. Check transaction safety, races, resource
+closure, replay and dedupe behavior, acknowledgement outcomes, backward
+compatibility, fixture realism, and affected consumer contracts. Inspect schema
+or sibling repositories only when authorized. Do not edit, run checks, or
+delegate. Return stable candidate IDs with severity, reproducible trigger,
+impact, code evidence, proving check, and evidence gaps. Avoid hypothetical
+findings.

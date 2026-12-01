@@ -71,10 +71,12 @@ func SmartRound(values Values, requiredSum int) error {
 	if len(values) == 0 || requiredSum < 0 {
 		return ErrRound
 	}
+
 	for _, value := range values {
 		if value == nil {
 			return ErrRound
 		}
+
 		v := value.GetFloatValue()
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return ErrRound
@@ -93,6 +95,7 @@ func SmartRound(values Values, requiredSum int) error {
 	equalGroups := make(map[int]int, 0)
 
 	currentEqualGroupIndex := -1
+
 	for i, value := range sorted.values {
 		if i+1 < len(sorted.values) && almostEqual(sorted.values[i], sorted.values[i+1]) {
 			if currentEqualGroupIndex >= 0 {

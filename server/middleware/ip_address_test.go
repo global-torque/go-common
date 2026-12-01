@@ -8,7 +8,7 @@ import (
 
 	"github.com/global-torque/go-common/context/v2/keys"
 	"github.com/global-torque/go-common/validator/v2"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -22,7 +22,7 @@ func TestIPAddress(t *testing.T) {
 	rec := httptest.NewRecorder()
 	echoCtx := e.NewContext(req, rec)
 	// Set context logger
-	SetIPAddress(func(c echo.Context) error {
+	SetIPAddress(func(c *echo.Context) error {
 		return nil
 	})(echoCtx)
 

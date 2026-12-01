@@ -9,7 +9,7 @@
 *.dll
 *.so
 *.dylib
-example/app
+/logger/example/web/app
 
 # Test binary, built with `go test -c`
 *.test

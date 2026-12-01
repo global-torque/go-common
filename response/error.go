@@ -13,6 +13,8 @@ type ErrorMessages struct {
 	values map[string][]string
 }
 
+// Error is the shared HTTP-safe application error.
+//
 // swagger:model
 type Error struct {
 	StatusCode int           `json:"-"`
@@ -130,6 +132,7 @@ func (m ErrorMessages) With(key string, value string) ErrorMessages {
 	if next == nil {
 		next = map[string][]string{}
 	}
+
 	next[key] = append(next[key], value)
 
 	return NewErrorMessages(next)
@@ -148,7 +151,7 @@ func normalizeErr(err error) error {
 		return err
 	}
 
-	return errors.New("")
+	return errors.New("") //nolint:err113 // A nil input is normalized to a distinct non-nil error by contract.
 }
 
 func cloneMessageMap(msg map[string][]string) map[string][]string {

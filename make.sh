@@ -9,7 +9,7 @@
 #   ./make.sh run-dev [http|cloudrun]
 #   ./make.sh test               # go test -count=1 ./...
 #   ./make.sh vet                # go vet ./...
-#   ./make.sh lint               # golangci-lint
+#   ./make.sh lint [--fix]       # golangci-lint; read-only unless --fix is explicit
 #   ./make.sh swagger             # generate swagger.yaml
 #   ./make.sh swagger-run         # generate swagger.yaml and preview on http://localhost:8081
 #   ./make.sh publish dev|prod   # build once and publish image aliases
@@ -158,7 +158,7 @@ run_dev() {
 
 run_tests() {
   module_dirs | while IFS= read -r module_dir; do
-    (cd "$module_dir" && TZ=UTC go test -count=1 -p 1 ./... "$@")
+    (cd "$module_dir" && ENV_FILE="${ENV_FILE-$WORK_DIR/.env.tests}" TZ=UTC go test -count=1 -p 1 ./... "$@")
   done
 }
 
@@ -169,7 +169,15 @@ run_vet() {
 }
 
 run_lint() {
-  golangci-lint -c .golangci.yml run --fix "$@"
+  local fix=""
+  if [ "${1:-}" = "--fix" ]; then
+    fix="--fix"
+    shift
+  fi
+  module_dirs | while IFS= read -r module_dir; do
+    # shellcheck disable=SC2086
+    (cd "$module_dir" && golangci-lint -c "$WORK_DIR/.golangci.yml" run $fix "$@")
+  done
 }
 
 swagger_file() {

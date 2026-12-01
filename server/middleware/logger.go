@@ -4,12 +4,12 @@ import (
 	"github.com/global-torque/go-common/context/v2/keys"
 	"github.com/global-torque/go-common/logger/v2"
 	"github.com/global-torque/go-common/verser/v2"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 // SetLogger adds logger to context
 func SetLogger(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		// get request's context
 		ctx := c.Request().Context()
 		ipAddress := keys.GetAsString(ctx, keys.IPAddressStr)

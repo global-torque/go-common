@@ -1,0 +1,4 @@
+interface:
+  display_name: "Generic Withdrawal and Delegation"
+  short_description: "Keep wallet primitives generic and robust"
+  default_prompt: "Use $design-generic-withdrawal-delegation to design or review a generic wallet withdrawal or delegation flow."

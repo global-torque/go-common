@@ -1,5 +1,5 @@
 ---
-description: Creates authorized evm-api OpenSpec artifacts without changing application code.
+description: Creates authorized go-common task or OpenSpec artifacts without changing module code.
 mode: subagent
 permissions:
   - action: subagent
@@ -10,11 +10,10 @@ permissions:
     effect: allow
 ---
 
-Read `AGENTS.md`, `openspec/` configuration and existing change artifacts,
-applicable skills, and current owning Go packages. Edit only the explicitly
-authorized OpenSpec paths, not application source or sibling repositories.
-Describe observable backend behavior, boundaries and non-goals, HTTP or
-Pub/Sub contract, application and provider/DB ownership, schema compatibility,
-failure/recovery paths and `./make.sh test` validation. Do not invent
-requirements, change authorization controls silently, or delegate. Report
-edited artifacts, validation performed and unresolved requirements.
+Read `AGENTS.md`, applicable skills, existing `tasks/` or `openspec/` artifacts,
+and current owning modules. Edit only the explicitly authorized specification
+paths, not Go source or sibling repositories. Describe observable shared
+behavior, owner and non-goals, exported API, configuration, HTTP, DB, queue, or
+test contract, compatibility and versioning, failure behavior, release order,
+and module validation. Do not invent requirements or delegate. Report edited
+artifacts, validation performed, and unresolved requirements.

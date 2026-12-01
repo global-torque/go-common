@@ -17,7 +17,9 @@ const (
 	IdentityID
 	LogInfo
 	RequestLogID
+)
 
+const (
 	RequestIDStr ContextStr = "X-Request-Id"
 	IPAddressStr ContextStr = "IP-Address"
 
@@ -33,6 +35,7 @@ func GetAsString(ctx context.Context, key any) string {
 	if ok {
 		return val
 	}
+
 	return ""
 }
 
@@ -48,6 +51,7 @@ func SetCtxValue(ctx context.Context, key ContextKey, value any) context.Context
 
 func SetCtxValues(ctx context.Context, values map[ContextKey]any) context.Context {
 	for key, value := range values {
+		//nolint:fatcontext // Each supplied metadata value must remain layered in the returned context.
 		ctx = context.WithValue(ctx, key, value)
 	}
 

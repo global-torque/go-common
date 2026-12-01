@@ -24,15 +24,17 @@ var (
 
 type Context struct{}
 
-func (ctx Context) Get(key string) interface{} {
+func (ctx Context) Get(key string) any {
 	if key == "user" {
 		return "user-uuid"
 	}
+
 	return ""
 }
 
 func main() {
 	verser.SetServiVersRepoRevis(service, version, repository, revisionID)
+
 	ctx := context.Background()
 	defaultLogger := logger.NewComponentLogger(ctx, "main-cli")
 	err := FindUser()

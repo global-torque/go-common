@@ -32,6 +32,7 @@ func NewMessage(data any, attributes map[string]string) (*Message, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return &Message{
 		Data:       b,
 		Attributes: attributes,

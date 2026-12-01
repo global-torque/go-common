@@ -101,6 +101,13 @@ Key properties demonstrated: bounded goroutine lifetime via `ctx`, error propaga
 - Do not create a bespoke fixture manager, `CleanAndApply` implementation, raw SQL seeding helper, or custom cleanup when standard fixtures can represent the required rows.
 - Use custom fixture code only when the standard loader cannot express a required database state; document the concrete limitation in the test.
 
+## Database Nullability
+
+- Default database columns to `NOT NULL`. Allow `NULL` only when absence is a real, distinct domain value or a documented transitional migration cannot populate existing rows yet. Prefer explicit status fields and semantically valid defaults over nullable columns used for convenience.
+- Match nullable SQL columns with nullable persistence-adapter fields. For ordinary scalars, prefer pointers such as `*string` or `*time.Time`; use an appropriate `pgtype` when its richer state or driver behavior is needed. `pgx` can scan SQL `NULL` into these nullable destinations.
+- Do not add `COALESCE` merely to scan a nullable column into a non-nullable Go field. That hides the storage contract and collapses “absent” into a zero value. Use `COALESCE` only when the query intentionally defines that fallback as part of its result semantics.
+- Convert nullable adapter values to domain/application types at the persistence boundary, preserving or rejecting absence according to the domain contract.
+
 ## Constraints
 
 ### MUST DO
@@ -112,11 +119,12 @@ Key properties demonstrated: bounded goroutine lifetime via `ctx`, error propaga
 - Isolate third-party services behind ports/adapters and deterministic test doubles
 - Write table-driven tests with subtests
 - Use repository-standard fixture managers and declarative fixture files for database-backed tests
+- Keep SQL nullability and persistence-adapter Go types aligned
 - Document all exported functions, types, and packages
 - Use `X | Y` union constraints for generics (Go 1.18+)
 - Propagate errors with fmt.Errorf("%w", err)
 - Run the repository's canonical test command before completion when the environment supports it
-- Run race detector on tests; prefer `./make.sh test race` when available
+- Run race detector on tests; use `./make.sh test -race` with this repository's wrapper
 
 ### MUST NOT DO
 - Ignore errors (avoid _ assignment without justification)
@@ -126,6 +134,8 @@ Key properties demonstrated: bounded goroutine lifetime via `ctx`, error propaga
 - Hide required authorization or actor data in context.Context when it is part of the business rule
 - Require live third-party API keys for normal local/CI tests
 - Replace standard declarative fixtures with bespoke SQL setup or cleanup without a demonstrated framework limitation
+- Introduce nullable database columns without a distinct absence state or documented migration need
+- Use `COALESCE` solely to make a nullable database value scan into a non-nullable Go field
 - Skip context cancellation handling
 - Use reflection without performance justification
 - Mix sync and async patterns carelessly

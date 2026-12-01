@@ -15,10 +15,14 @@ func (b *Client) PublishWebhook(
 	ctx context.Context, topic string, webhook Webhook,
 ) (*Message, error) {
 	valid := validator.New()
-	if err := valid.Verify(webhook, http.StatusPreconditionFailed); err != nil {
+
+	err := valid.Verify(webhook, http.StatusPreconditionFailed)
+	if err != nil {
 		return nil, err
 	}
+
 	attr := map[string]string{}
+
 	return b.PublishToTopic(ctx, topic, webhook, attr)
 }
 
@@ -39,6 +43,7 @@ func (b *Client) PublishToTopic(
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrTopicConnect, err)
 	}
+
 	if !ok {
 		b.log.Error().Err(err).Stack().Interface("topic", topicID).Msg(ErrTopicNotExists.Error())
 		return nil, errors.Wrapf(ErrTopicNotExists, ": %s", topicID)

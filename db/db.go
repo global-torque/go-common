@@ -5,11 +5,10 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/global-torque/go-common/logger/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/global-torque/go-common/logger/v2"
 )
 
 var (
@@ -22,6 +21,7 @@ var (
 // DB is a layer to simplify interact with DB
 type DB struct {
 	*pgxpool.Pool
+
 	Log logger.Logger
 }
 
@@ -34,6 +34,7 @@ type Repository interface {
 // New returns new DB instance.
 func New(ctx context.Context) (*DB, error) {
 	log := logger.NewComponentLogger(ctx, pkgName)
+
 	pool, err := NewPool(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("create db pool: %w", err)
@@ -71,7 +72,9 @@ func (db *DB) Subscribe(ctx context.Context, topicName string) (<-chan []byte, e
 	}
 
 	topic := pgx.Identifier{topicName}.Sanitize()
-	if _, err := conn.Exec(ctx, "listen "+topic); err != nil {
+
+	_, err = conn.Exec(ctx, "listen "+topic)
+	if err != nil {
 		conn.Release()
 		return nil, err
 	}
@@ -79,10 +82,12 @@ func (db *DB) Subscribe(ctx context.Context, topicName string) (<-chan []byte, e
 	out := make(chan []byte)
 
 	go func() {
-		defer func() {
-			if _, err := conn.Exec(context.Background(), "unlisten "+topic); err != nil {
-				db.Log.Error().Err(err).Str("topic", topicName).Msg("can't unlisten notification topic")
+		defer func() { //nolint:contextcheck // Cleanup must outlive the canceled listener context.
+			_, unlistenErr := conn.Exec(context.Background(), "unlisten "+topic)
+			if unlistenErr != nil {
+				db.Log.Error().Err(unlistenErr).Str("topic", topicName).Msg("can't unlisten notification topic")
 			}
+
 			conn.Release()
 		}()
 		defer close(out)

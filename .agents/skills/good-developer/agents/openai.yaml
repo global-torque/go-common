@@ -1,0 +1,4 @@
+interface:
+  display_name: "Good Developer"
+  short_description: "Build simply with explicit operational config"
+  default_prompt: "Use $good-developer to implement the smallest working change with required operational configuration and no unsafe defaults."

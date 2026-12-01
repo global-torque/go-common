@@ -66,9 +66,6 @@ Load detailed guidance based on context:
 - Use infrastructure as code (never manual changes)
 - Implement health checks and readiness probes
 - Store secrets in secret managers (not env files)
-- Enable container scanning in CI/CD
-- Document rollback procedures
-- Use GitOps for Kubernetes (ArgoCD, Flux)
 
 ### MUST NOT DO
 - Deploy to production without explicit approval
@@ -76,6 +73,11 @@ Load detailed guidance based on context:
 - Skip staging environment testing
 - Ignore resource limits in containers
 - Use `latest` tag in production
+- Add image-digest format checks, mandatory digest assertions, or digest-only
+  deployment gates unless the user explicitly requests digest enforcement for
+  the current task. A repository's existing tag-based flow, including
+  `latest-dev`, is valid and must not be hardened into a digest-only flow by
+  default.
 - Deploy on Fridays without monitoring
 
 ## Output Templates

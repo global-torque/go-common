@@ -8,7 +8,7 @@ import (
 	"github.com/global-torque/go-common/context/v2/keys"
 	"github.com/global-torque/go-common/logger/v2"
 	"github.com/global-torque/go-common/verser/v2"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -24,7 +24,7 @@ func TestLoggerCtx(t *testing.T) {
 
 	logInfo := logger.ServiceContext{}
 	// Set context logger
-	SetLogger(func(c echo.Context) error {
+	SetLogger(func(c *echo.Context) error {
 		ctx := c.Request().Context()
 
 		logInfo, _ = keys.GetCtxValue(ctx, keys.LogInfo).(logger.ServiceContext)

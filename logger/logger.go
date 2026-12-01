@@ -7,10 +7,9 @@ import (
 	"io"
 	"os"
 
+	"github.com/global-torque/go-common/configurator/v2"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/pkgerrors"
-
-	"github.com/global-torque/go-common/configurator/v2"
 )
 
 func init() {
@@ -18,7 +17,7 @@ func init() {
 }
 
 // Printf is implementation of fx.Printer
-func (l *Logger) Printf(s string, args ...interface{}) {
+func (l *Logger) Printf(s string, args ...any) {
 	l.Info().Msgf(s, args...)
 }
 
@@ -64,6 +63,7 @@ func DefaultStdoutLogger(c context.Context, logLevel string) Logger {
 // NewComponentLoggerE returns a default logger instance with a custom component.
 func NewComponentLoggerE(c context.Context, component string) (Logger, error) {
 	cfg, err := loadConfig("log")
+
 	log := NewLogger(c, component, cfg.LogLevel, outputForConfig(cfg))
 	if err != nil {
 		log.Error().Err(err).Msg("cannot parse logger config, using defaults")
@@ -92,6 +92,7 @@ func FromCtx(ctx context.Context, component string) *zerolog.Logger {
 // NewDefaultLoggerE returns the default logger instance.
 func NewDefaultLoggerE() (Logger, error) {
 	cfg, err := loadConfig("log")
+
 	log := NewLogger(context.Background(), "", cfg.LogLevel, outputForConfig(cfg))
 	if err != nil {
 		log.Error().Err(err).Msg("cannot parse logger config, using defaults")
@@ -108,9 +109,12 @@ func NewDefaultLogger() Logger {
 
 func loadConfig(prefix string) (Config, error) {
 	cfg := Config{LogLevel: zerolog.InfoLevel.String()}
-	if err := configurator.NewConfiguration(&cfg, prefix); err != nil {
+
+	err := configurator.NewConfiguration(&cfg, prefix)
+	if err != nil {
 		return cfg, fmt.Errorf("load logger configuration: %w", err)
 	}
+
 	if cfg.LogLevel == "" {
 		cfg.LogLevel = zerolog.InfoLevel.String()
 	}

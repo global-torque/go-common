@@ -2,14 +2,14 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 
 	backoff "github.com/cenkalti/backoff/v4"
-	"github.com/jackc/pgx/v5"
-
 	"github.com/global-torque/go-common/configurator/v2"
 	"github.com/global-torque/go-common/logger/v2"
+	"github.com/jackc/pgx/v5"
 )
 
 // NewConn is constructor for *pgx.Conn
@@ -27,7 +27,8 @@ func NewConn(ctx context.Context) (*pgx.Conn, error) {
 // NewConnFromConfig is constructor for *pgx.Conn
 func NewConnFromConfig(ctx context.Context, pgConfig *pgx.ConnConfig, log logger.Logger) (*pgx.Conn, error) {
 	if pgConfig == nil {
-		return nil, fmt.Errorf("pgx connection config is nil")
+		//nolint:err113 // Preserve the constructor's established error text and identity behavior.
+		return nil, errors.New("pgx connection config is nil")
 	}
 
 	return newConn(ctx, pgConfig.Copy(), log, retriesFromEnv())
@@ -35,19 +36,22 @@ func NewConnFromConfig(ctx context.Context, pgConfig *pgx.ConnConfig, log logger
 
 func newConn(ctx context.Context, pgConfig *pgx.ConnConfig, log logger.Logger, retries int) (*pgx.Conn, error) {
 	if retries < 0 {
-		return nil, fmt.Errorf("db max retries must be non-negative")
+		//nolint:err113 // Preserve the constructor's established error text and identity behavior.
+		return nil, errors.New("db max retries must be non-negative")
 	}
 
 	pg, err := backoff.RetryWithData(
 		func() (*pgx.Conn, error) {
 			log.Debug().Msg("Connecting to db")
+
 			conn, connectErr := pgx.ConnectConfig(ctx, pgConfig)
 			if connectErr != nil {
 				log.Error().Err(connectErr).Msg("Failed to connect to db")
 				return nil, connectErr
 			}
 
-			if setErr := setSessionTimeZone(ctx, conn); setErr != nil {
+			setErr := setSessionTimeZone(ctx, conn)
+			if setErr != nil {
 				_ = conn.Close(ctx)
 				return nil, setErr
 			}
@@ -73,6 +77,7 @@ func retriesFromEnv() int {
 	if err != nil || cfg.MaxRetries <= 0 {
 		return maxRetries
 	}
+
 	return cfg.MaxRetries
 }
 
@@ -100,6 +105,7 @@ func GetConfigConn(log logger.Logger) (*pgx.ConnConfig, error) {
 func GetConnString(cfg *Config) string {
 	query := url.Values{}
 	query.Set("application_name", cfg.AppName)
+
 	if cfg.SslMode != "" {
 		query.Set("sslmode", cfg.SslMode)
 	}

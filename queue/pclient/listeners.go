@@ -41,6 +41,7 @@ func verifyDeliveryAttempt(msg *gpubsub.Message) bool {
 func (b *Client) getSubscriptionRetry(ctx context.Context, subscription, topic string) (*gpubsub.Subscriber, error) {
 	expo := backoff.NewExponentialBackOff()
 	expo.MaxElapsedTime = SubscriptionRetryTimeout
+
 	sub, err := backoff.RetryWithData(
 		func() (*gpubsub.Subscriber, error) {
 			b.log.Info().Msgf("Connecting to subscription %s/%s", topic, subscription)
@@ -55,6 +56,7 @@ func (b *Client) getSubscriptionRetry(ctx context.Context, subscription, topic s
 		b.log.Error().Stack().Err(err).Msg(ErrNotConnected.Error())
 		return nil, err
 	}
+
 	return sub, nil
 }
 
@@ -68,6 +70,7 @@ func (b *Client) getSubscription(ctx context.Context, subscription, topic string
 		b.log.Error().Err(err).Str("topic", topic).Msg(ErrTopicConnect.Error())
 		return nil, fmt.Errorf("%w: %w", ErrTopicConnect, err)
 	}
+
 	if !ok {
 		b.log.Error().Err(err).Str("topic", topic).Msg(ErrTopicNotExists.Error())
 		return nil, fmt.Errorf("%w: %s", ErrTopicNotExists, topic)
@@ -81,9 +84,12 @@ func (b *Client) getSubscription(ctx context.Context, subscription, topic string
 			b.log.Error().Err(err).Str("subscription", subscription).Msg(ErrSubscriptionNotExist.Error())
 			return nil, fmt.Errorf("%w: %w", ErrSubscriptionNotExist, err)
 		}
+
 		b.log.Error().Err(err).Str("subscription", subscription).Msg(ErrConnectSubscription.Error())
+
 		return nil, fmt.Errorf("%w: %w", ErrConnectSubscription, err)
 	}
+
 	return b.client.Subscriber(subscription), nil
 }
 
@@ -96,6 +102,7 @@ func (b *Client) ListenRawMsgs(
 	if err != nil {
 		return err
 	}
+
 	return b.listenRawGoroutine(ctx, callback, sub)
 }
 
@@ -106,6 +113,7 @@ func (b *Client) listenRawGoroutine(
 ) error {
 	// Start consuming messages from the subscription
 	b.log.Trace().Msgf("connected to subscription %s listen messages", sub.ID())
+
 	err := sub.Receive(ctx, func(ctx context.Context, msg *gpubsub.Message) {
 		if !verifyDeliveryAttempt(msg) {
 			return
@@ -114,18 +122,23 @@ func (b *Client) listenRawGoroutine(
 		m := receivedMessage(msg)
 
 		ctx = keys.SetCtxValue(ctx, keys.MSGID, msg.ID)
+
 		b.log.Trace().Str("msg", string(m.Data)).Msgf("received message")
+
 		err := callback(ctx, m)
 		if err != nil {
 			b.log.Error().Err(err).Msg(ErrReceiveCallback.Error())
 			msg.Nack()
+
 			return
 		}
+
 		msg.Ack()
 	})
 	if err != nil {
 		b.log.Error().Stack().Err(err).Msg(ErrReceiveSubscription.Error())
 	}
+
 	return err
 }
 
@@ -160,32 +173,41 @@ func (b *Client) listenWebhookGoroutine(
 ) error {
 	// Start consuming messages from the subscription
 	b.log.Trace().Msgf("connected to subscription %s listen for webhooks", sub.ID())
+
 	err := sub.Receive(ctx, func(ctx context.Context, msg *gpubsub.Message) {
 		if !verifyDeliveryAttempt(msg) {
 			return
 		}
 
 		webhook := Webhook{}
-		if err := json.Unmarshal(msg.Data, &webhook); err != nil {
-			b.log.Error().Err(err).Interface("data", string(msg.Data)).Msg(ErrUnmarshalPubSub.Error())
+
+		unmarshalErr := json.Unmarshal(msg.Data, &webhook)
+		if unmarshalErr != nil {
+			b.log.Error().Err(unmarshalErr).Interface("data", string(msg.Data)).Msg(ErrUnmarshalPubSub.Error())
 			msg.Nack()
+
 			return
 		}
+
 		webhook.ID = msg.ID
 		webhook.Attempt = msg.DeliveryAttempt
 
 		ctx = SetDefaultWebhookCtx(ctx, webhook)
 		b.log.Trace().Interface("msg", webhook).Msgf("received webhook")
+
 		err := callback(ctx, webhook)
 		if err != nil {
 			b.log.Error().Err(err).Msg(ErrReceiveCallback.Error())
 			msg.Nack()
+
 			return
 		}
+
 		msg.Ack()
 	})
 	if err != nil {
 		b.log.Error().Stack().Err(err).Msg(ErrReceiveSubscription.Error())
 	}
+
 	return err
 }

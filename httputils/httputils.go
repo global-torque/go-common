@@ -15,7 +15,7 @@ import (
 )
 
 type Request struct {
-	HttpClient         *http.Client
+	HttpClient         *http.Client //nolint:revive // Preserve the exported field name used by existing consumers.
 	Host, Port, Scheme string
 	Method, Path       string
 	Body               []byte
@@ -28,6 +28,7 @@ func CreateDefaultRequest(ctx context.Context, req Request) (*http.Request, erro
 	if req.Port != "" {
 		req.Host = net.JoinHostPort(req.Host, req.Port)
 	}
+
 	if req.Scheme == "" {
 		req.Scheme = "http"
 	}
@@ -68,6 +69,7 @@ func CreateRequestWithFiles(
 	if req.Port != "" {
 		req.Host = net.JoinHostPort(req.Host, req.Port)
 	}
+
 	if req.Scheme == "" {
 		req.Scheme = "http"
 	}
@@ -77,9 +79,11 @@ func CreateRequestWithFiles(
 	}
 
 	values := map[string]io.Reader{}
+
 	for k, v := range body {
 		if vs, ok := v.(string); ok {
-			if err := w.WriteField(k, vs); err != nil {
+			err := w.WriteField(k, vs)
+			if err != nil {
 				_ = w.Close()
 				return nil, errors.Wrapf(err, "cannot write form field %s", k)
 			}
@@ -91,32 +95,41 @@ func CreateRequestWithFiles(
 		if err != nil {
 			return nil, errors.Wrapf(err, "cannot open file %s", v)
 		}
+
 		values[k] = f
 	}
 
 	for key, r := range values {
 		var fw io.Writer
+
 		var err error
+
 		x, ok := r.(io.Closer)
 		if !ok {
 			continue
 		}
 		// upload a file
 		if _, ok := r.(*os.File); ok {
-			if fw, err = w.CreateFormFile(key, files[key]); err != nil {
+			fw, err = w.CreateFormFile(key, files[key])
+			if err != nil {
 				_ = w.Close()
 				_ = x.Close()
+
 				return nil, errors.Wrapf(err, "cannot CreateFormFile %s", key)
 			}
 		} else {
 			// Add other fields
-			if fw, err = w.CreateFormField(key); err != nil {
+			fw, err = w.CreateFormField(key)
+			if err != nil {
 				_ = w.Close()
 				_ = x.Close()
+
 				return nil, errors.Wrapf(err, "cannot CreateFormField %s", key)
 			}
 		}
-		if _, err = io.Copy(fw, r); err != nil {
+
+		_, err = io.Copy(fw, r)
+		if err != nil {
 			_ = x.Close()
 			return nil, errors.Wrapf(err, "cannot io.Copy %s", key)
 		}
@@ -125,7 +138,8 @@ func CreateRequestWithFiles(
 	}
 	// Don't forget to close the multipart writer.
 	// If you don't close it, your request will be missing the terminating boundary.
-	if err := w.Close(); err != nil {
+	err := w.Close()
+	if err != nil {
 		return nil, errors.Wrapf(err, "cannot close multipart writer")
 	}
 
@@ -160,7 +174,7 @@ func defaultRequestHost(req Request) Request {
 }
 
 func request(httpClient *http.Client, req *http.Request) ([]byte, *http.Response, error) {
-	resp, err := httpClient.Do(req)
+	resp, err := httpClient.Do(req) //nolint:gosec // G704: callers intentionally control arbitrary HTTP destinations.
 	if err != nil {
 		return nil, nil, err
 	}

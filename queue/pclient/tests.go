@@ -8,7 +8,10 @@ import (
 
 type contextKey string
 
-const ctxKey contextKey = "db"
+const (
+	ctxKey                  contextKey = "db"
+	fixtureOperationTimeout            = 15 * time.Second
+)
 
 // NOTE: the integration-test harness lives in go-common/queue/qtests
 // (pubsub) + go-common/db/dbtests (DB) + go-common/tests.RunTableTest.
@@ -30,11 +33,12 @@ func NewFixture(topic, subscription string, initData byte) Fixture {
 
 type FixturesManager struct {
 	client   *Client
-	ctx      context.Context
+	ctx      context.Context //nolint:containedctx // The compatibility fixture manager owns one operation base context.
 	initErr  error
 	fixtures []Fixture
 }
 
+//nolint:contextcheck // A nil compatibility context intentionally selects a background base.
 func NewFixturesManager(ctx context.Context, fixtures ...Fixture) FixturesManager {
 	if ctx == nil {
 		ctx = context.Background()
@@ -60,6 +64,7 @@ func (pubSubF FixturesManager) CleanAndApply() error {
 	if pubSubF.initErr != nil {
 		return pubSubF.initErr
 	}
+
 	if pubSubF.client == nil {
 		return ErrNotConnected
 	}
@@ -84,6 +89,7 @@ func (pubSubF FixturesManager) Clean(topic string, subscription string) error {
 	if pubSubF.initErr != nil {
 		return pubSubF.initErr
 	}
+
 	if pubSubF.client == nil {
 		return ErrNotConnected
 	}
@@ -92,23 +98,27 @@ func (pubSubF FixturesManager) Clean(topic string, subscription string) error {
 	if baseCtx == nil {
 		baseCtx = context.Background()
 	}
-	ctx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
+
+	ctx, cancel := context.WithTimeout(baseCtx, fixtureOperationTimeout)
 	defer cancel()
 
 	ok, err := pubSubF.client.SubscriptionExist(ctx, subscription)
 	if err != nil {
 		return fmt.Errorf("failed check subscription: %w", err)
 	}
+
 	if ok {
 		err := pubSubF.client.DeleteSubscription(ctx, subscription)
 		if err != nil {
 			return fmt.Errorf("failed delete subscription: %w", err)
 		}
 	}
+
 	ok, err = pubSubF.client.TopicExist(ctx, topic)
 	if err != nil {
 		return fmt.Errorf("failed check topic: %w", err)
 	}
+
 	if ok {
 		err = pubSubF.client.DeleteTopic(ctx, topic)
 		if err != nil {

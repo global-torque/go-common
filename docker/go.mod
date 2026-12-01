@@ -9,12 +9,12 @@ require (
 	github.com/global-torque/go-common/db/v2 v2.0.1
 	github.com/global-torque/go-common/httputils/v2 v2.0.1
 	github.com/global-torque/go-common/logger/v2 v2.0.1
-	github.com/global-torque/go-common/queue/v2 v2.1.0
+	github.com/global-torque/go-common/queue/v3 v3.0.0
 	github.com/global-torque/go-common/response/v2 v2.0.1
 	github.com/global-torque/go-common/tests/v2 v2.0.1
 	github.com/global-torque/go-common/validator/v2 v2.0.1
 	github.com/global-torque/go-common/verser/v2 v2.0.1
-	github.com/labstack/echo/v4 v4.15.4
+	github.com/labstack/echo/v5 v5.4.2
 	go.uber.org/fx v1.24.0
 )
 

@@ -2,18 +2,17 @@ package server
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/global-torque/go-common/logger/v2"
 	"github.com/global-torque/go-common/response/v2"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
-func ErrorResponse(e echo.Context, err error) error {
+func ErrorResponse(e *echo.Context, err error) error {
 	log := logger.FromCtx(e.Request().Context(), pkgName)
 
-	respErr := &response.Error{}
+	var respErr *response.Error
 	if errors.As(err, &respErr) {
 		if respErr.StatusCode >= http.StatusInternalServerError {
 			log.Error().Stack().Err(err).Msgf("system error happen")
@@ -29,18 +28,19 @@ func ErrorResponse(e echo.Context, err error) error {
 
 	return e.JSON(
 		http.StatusNotImplemented,
-		map[string]interface{}{
+		map[string]any{
 			"__error__": err.Error(),
 		},
 	)
 }
 
-func ErrorBadRequestResponse(e echo.Context, err error) error {
+func ErrorBadRequestResponse(e *echo.Context, err error) error {
 	log := logger.FromCtx(e.Request().Context(), pkgName)
 	log.Debug().Err(err).Msgf("cannot decode request")
 
 	var resp any
-	respErr := &response.Error{}
+
+	var respErr *response.Error
 
 	if errors.As(err, &respErr) {
 		resp = respErr.Message
@@ -49,46 +49,47 @@ func ErrorBadRequestResponse(e echo.Context, err error) error {
 
 		switch {
 		case errors.As(err, &HTTPError):
-			resp = map[string]interface{}{"__error__": []string{fmt.Sprint(HTTPError.Message)}}
+			resp = map[string]any{"__error__": []string{HTTPError.Message}}
 		default:
-			resp = map[string]interface{}{"__error__": []string{err.Error()}}
+			resp = map[string]any{"__error__": []string{err.Error()}}
 		}
 	}
 
 	return e.JSON(http.StatusBadRequest, resp)
 }
 
-func (s *HTTPServer) httpErrorHandler(err error, c echo.Context) {
-	if c.Response().Committed {
+func (s *HTTPServer) httpErrorHandler(c *echo.Context, err error) {
+	resp, unwrapErr := echo.UnwrapResponse(c.Response())
+	if unwrapErr == nil && resp.Committed {
 		return
 	}
-	var (
-		he      *response.Error
-		echoErr *echo.HTTPError
-	)
 
-	switch {
-	case errors.As(err, &echoErr):
-		he = &response.Error{
-			StatusCode: echoErr.Code,
-			Message:    response.MessagesFromAny(echoErr.Message),
+	var appErr *response.Error
+	if !errors.As(err, &appErr) {
+		code := echo.StatusCode(err)
+		if code == 0 {
+			code = http.StatusInternalServerError
 		}
-	case errors.As(err, &he):
-		// do nothing
-	default:
-		he = &response.Error{
-			StatusCode: http.StatusInternalServerError,
-			Message:    response.SingleErrorMessage(http.StatusText(http.StatusInternalServerError)),
+
+		message := http.StatusText(code)
+
+		var echoErr *echo.HTTPError
+		if errors.As(err, &echoErr) && echoErr.Message != "" {
+			message = echoErr.Message
+		}
+
+		appErr = &response.Error{
+			StatusCode: code,
+			Message:    response.SingleErrorMessage(message),
+			Err:        err,
 		}
 	}
-
-	code := he.StatusCode
 
 	// Send response
 	if c.Request().Method == http.MethodHead { // Issue #608
-		err = c.NoContent(he.StatusCode)
+		err = c.NoContent(appErr.StatusCode)
 	} else {
-		err = c.JSON(code, he.Message)
+		err = c.JSON(appErr.StatusCode, appErr.Message)
 	}
 
 	if err != nil {

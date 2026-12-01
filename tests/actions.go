@@ -7,9 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-
 	"github.com/global-torque/go-common/httputils/v2"
+	"github.com/stretchr/testify/assert"
 )
 
 type TestContext struct {
@@ -20,7 +19,7 @@ type TestContext struct {
 
 type (
 	SomeAction     func(t TestContext) error
-	ExpectedResult map[string]interface{}
+	ExpectedResult map[string]any
 )
 
 type ExpectedResponse struct {
@@ -29,7 +28,7 @@ type ExpectedResponse struct {
 	Headers http.Header
 }
 
-// DEPRECATED: use SendHTTPRequest instead
+// Deprecated: use SendHTTPRequest instead.
 func SendHTTPRequst(req httputils.Request, expected ExpectedResponse) SomeAction {
 	return SendHTTPRequest(req, expected)
 }
@@ -37,21 +36,26 @@ func SendHTTPRequst(req httputils.Request, expected ExpectedResponse) SomeAction
 func SendHTTPRequest(req httputils.Request, expected ExpectedResponse) SomeAction {
 	return func(t TestContext) error {
 		newReq, err := httputils.CreateDefaultRequest(t.Ctx, req)
+		//nolint:testifylint // The action records the assertion and returns the same error to its table runner.
 		if !assert.NoError(t.T, err) {
 			return err
 		}
 
 		doRequest := httputils.SendRequest
 		if req.HttpClient != nil {
+			//nolint:bodyclose // The selected helper reads and closes response bodies internally.
 			doRequest = httputils.SendRequestWithClient(req.HttpClient)
 		}
 
+		//nolint:bodyclose // Request helpers close the body before returning response metadata.
 		result, resp, err := doRequest(newReq)
+		//nolint:testifylint // The action records the assertion and returns the same error to its table runner.
 		if !assert.NoError(t.T, err) {
 			return err
 		}
+
 		if !assert.NotNil(t.T, resp, "missing HTTP response") {
-			return errors.New("missing HTTP response")
+			return errors.New("missing HTTP response") //nolint:err113 // Each action reports its own missing-response failure.
 		}
 
 		assert.Equal(t.T, expected.Code, resp.StatusCode, "Invalid response code")
@@ -63,7 +67,7 @@ func SendHTTPRequest(req httputils.Request, expected ExpectedResponse) SomeActio
 				expectedValue := expected.Headers[key][0]
 				actualValue := resp.Header.Get(key)
 
-				if expectedValue == "%any%" {
+				if expectedValue == anyValuePlaceholder {
 					continue
 				}
 
@@ -79,24 +83,34 @@ func SendHTTPRequest(req httputils.Request, expected ExpectedResponse) SomeActio
 	}
 }
 
-func SendHTTPRequestFiles(req httputils.Request, body map[string]any, files map[string]string, expected ExpectedResponse) SomeAction {
+func SendHTTPRequestFiles(
+	req httputils.Request,
+	body map[string]any,
+	files map[string]string,
+	expected ExpectedResponse,
+) SomeAction {
 	return func(t TestContext) error {
 		newReq, err := httputils.CreateRequestWithFiles(t.Ctx, req, body, files)
+		//nolint:testifylint // The action records the assertion and returns the same error to its table runner.
 		if !assert.NoError(t.T, err) {
 			return err
 		}
 
 		doRequest := httputils.SendRequest
 		if req.HttpClient != nil {
+			//nolint:bodyclose // The selected helper reads and closes response bodies internally.
 			doRequest = httputils.SendRequestWithClient(req.HttpClient)
 		}
 
+		//nolint:bodyclose // Request helpers close the body before returning response metadata.
 		result, resp, err := doRequest(newReq)
+		//nolint:testifylint // The action records the assertion and returns the same error to its table runner.
 		if !assert.NoError(t.T, err) {
 			return err
 		}
+
 		if !assert.NotNil(t.T, resp, "missing HTTP response") {
-			return errors.New("missing HTTP response")
+			return errors.New("missing HTTP response") //nolint:err113 // Each action reports its own missing-response failure.
 		}
 
 		assert.Equal(t.T, expected.Code, resp.StatusCode, "Invalid response code")
@@ -108,7 +122,7 @@ func SendHTTPRequestFiles(req httputils.Request, body map[string]any, files map[
 				expectedValue := expected.Headers[key][0]
 				actualValue := resp.Header.Get(key)
 
-				if expectedValue == "%any%" {
+				if expectedValue == anyValuePlaceholder {
 					continue
 				}
 

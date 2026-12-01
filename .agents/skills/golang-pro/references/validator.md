@@ -26,7 +26,7 @@ type CreateUserRequest struct {
     Limit  int    `query:"limit" json:"limit" validate:"omitempty,gte=1,lte=100"`
 }
 
-func (h *Handler) createUser(c echo.Context) error {
+func (h *Handler) createUser(c *echo.Context) error {
     var req CreateUserRequest
     if err := c.Bind(&req); err != nil {
         return server.ErrorBadRequestResponse(c, err)

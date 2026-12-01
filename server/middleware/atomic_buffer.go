@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/labstack/echo/v5"
 )
 
 type atomicBuffer struct {
@@ -19,8 +21,42 @@ type atomicBuffer struct {
 	err      error
 }
 
+// atomicStagingWriter routes normal writes through an isolated Echo response so
+// middleware inside Atomic gets its own status, size, and hook cycle.
+type atomicStagingWriter struct {
+	response *echo.Response
+	buffer   *atomicBuffer
+}
+
+func (w *atomicStagingWriter) Header() http.Header { return w.response.Header() }
+
+func (w *atomicStagingWriter) WriteHeader(status int) { w.response.WriteHeader(status) }
+
+func (w *atomicStagingWriter) Write(data []byte) (int, error) { return w.response.Write(data) }
+
+func (w *atomicStagingWriter) Unwrap() http.ResponseWriter { return w.response }
+
+func (w *atomicStagingWriter) Flush() { w.buffer.Flush() }
+
+func (w *atomicStagingWriter) FlushError() error { return w.buffer.FlushError() }
+
+func (w *atomicStagingWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return w.buffer.Hijack()
+}
+
+func (w *atomicStagingWriter) Push(target string, options *http.PushOptions) error {
+	return w.buffer.Push(target, options)
+}
+
 func newAtomicBuffer(header http.Header, limit int64) *atomicBuffer {
-	return &atomicBuffer{header: header.Clone(), limit: limit}
+	return &atomicBuffer{
+		header:   header.Clone(),
+		snapshot: nil,
+		body:     bytes.Buffer{},
+		status:   0,
+		limit:    limit,
+		err:      nil,
+	}
 }
 
 func (b *atomicBuffer) Header() http.Header { return b.header }
@@ -48,7 +84,9 @@ func (b *atomicBuffer) Write(data []byte) (int, error) {
 		b.WriteHeader(http.StatusOK)
 	}
 
-	if (b.status == http.StatusNoContent || b.status == http.StatusNotModified) && len(data) > 0 {
+	if (b.status == http.StatusNoContent ||
+		b.status == http.StatusResetContent ||
+		b.status == http.StatusNotModified) && len(data) > 0 {
 		return 0, b.fail(http.ErrBodyNotAllowed)
 	}
 
@@ -94,11 +132,11 @@ func (b *atomicBuffer) validate() error {
 				return b.fail(fmt.Errorf("%w: trailers", errAtomicResponse))
 			}
 		}
-	}
 
-	if strings.HasPrefix(strings.ToLower(b.snapshot.Get("Content-Type")), "text/event-stream") ||
-		b.snapshot.Get("Transfer-Encoding") != "" {
-		return b.fail(fmt.Errorf("%w: streaming", errAtomicResponse))
+		if strings.HasPrefix(strings.ToLower(header.Get("Content-Type")), "text/event-stream") ||
+			header.Get("Transfer-Encoding") != "" {
+			return b.fail(fmt.Errorf("%w: streaming", errAtomicResponse))
+		}
 	}
 
 	values := b.snapshot.Values("Content-Length")

@@ -1,6 +1,6 @@
 # server/healthcheck
 
-Import path: `github.com/global-torque/go-common/server/v2/healthcheck`
+Import path: `github.com/global-torque/go-common/server/v3/healthcheck`
 
 Minimal Echo healthcheck handler.
 
@@ -16,7 +16,7 @@ Minimal Echo healthcheck handler.
 
 ## Key APIs
 
-- `Healthcheck(c echo.Context) error`
+- `Healthcheck(c *echo.Context) error`
 
 ## Wiring Pattern
 

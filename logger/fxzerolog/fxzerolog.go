@@ -3,9 +3,8 @@ package fxzerolog
 import (
 	"strings"
 
-	"go.uber.org/fx/fxevent"
-
 	"github.com/global-torque/go-common/logger/v2"
+	"go.uber.org/fx/fxevent"
 )
 
 type ZeroLogger struct {
@@ -71,6 +70,7 @@ func (l *ZeroLogger) LogEvent(event fxevent.Event) {
 				Str("type", rtype).
 				Msg("provided")
 		}
+
 		if e.Err != nil {
 			l.Logger.Err(e.Err).
 				Str("module", e.ModuleName).
@@ -84,6 +84,7 @@ func (l *ZeroLogger) LogEvent(event fxevent.Event) {
 				Str("type", rtype).
 				Msg("decorated")
 		}
+
 		if e.Err != nil {
 			l.Logger.Err(e.Err).
 				Str("module", e.ModuleName).

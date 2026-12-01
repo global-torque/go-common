@@ -1,6 +1,6 @@
 # server
 
-Import path: `github.com/global-torque/go-common/server/v2`
+Import path: `github.com/global-torque/go-common/server/v3`
 
 Echo HTTP server wired for Uber Fx lifecycle with shared middleware, validation,
 healthcheck, metrics, and response error serialization.
@@ -35,7 +35,8 @@ Server config is read without a prefix:
 
 - `HOST`: required
 - `PORT`: required
-- `CORS_ALLOWED_ORIGINS`: required, comma-separated allowlist
+- `CORS_ALLOWED_ORIGINS`: required, comma-separated explicit allowlist; empty,
+  malformed, and `*` origins fail startup
 - `READ_TIMEOUT_SECONDS`: default `15`
 - `READ_HEADER_TIMEOUT_SECONDS`: default `5`
 - `WRITE_TIMEOUT_SECONDS`: default `30`
@@ -45,7 +46,8 @@ Server config is read without a prefix:
 Middleware flags:
 
 - `HTTP_HEALTHCHECK=false` disables `/healthcheck`
-- `HTTP_BODY_LIMIT`: default `20M`
+- `HTTP_BODY_LIMIT`: default `20M`; parsed at startup, with malformed and
+  negative values rejected and zero permitted
 - `HTTP_PROMETHEUS=false` disables metrics middleware and `/metrics`
 - `HTTP_BODY_DUMP=false` disables body dumping
 - `HTTP_REQUEST_LOGGER=true` enables request logger middleware
@@ -77,7 +79,8 @@ for integration tests.
 
 ## Gotchas
 
-- `NewServer` returns an error when `CORS_ALLOWED_ORIGINS` is blank.
+- `NewServer` returns an error when `CORS_ALLOWED_ORIGINS` is blank, malformed,
+  or contains `*`.
 - `ErrorResponse` serializes `*response.Error`; non-response errors become HTTP
   501 with an `__error__` body.
 - `MustNewServer` logs fatal on setup error; use `NewServer` outside `main`.

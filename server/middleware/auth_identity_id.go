@@ -5,10 +5,9 @@ import (
 	"net/http"
 
 	"github.com/global-torque/go-common/context/v2/keys"
-	"github.com/labstack/echo/v4"
-	"github.com/rs/zerolog"
-
 	"github.com/global-torque/go-common/logger/v2"
+	"github.com/labstack/echo/v5"
+	"github.com/rs/zerolog"
 )
 
 type AuthIdentityHeaderMiddleware struct {
@@ -28,7 +27,7 @@ func (m *AuthIdentityHeaderMiddleware) Validate(next echo.HandlerFunc) echo.Hand
 }
 
 func CheckIdentityID(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		identityID := c.Request().Header.Get("Authorization")
 
 		if identityID == "" {

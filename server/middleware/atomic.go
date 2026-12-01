@@ -11,8 +11,8 @@ import (
 
 	"github.com/global-torque/go-common/logger/v2"
 	"github.com/jackc/pgx/v5"
-	"github.com/labstack/echo/v4"
-	echomiddleware "github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v5"
+	echomiddleware "github.com/labstack/echo/v5/middleware"
 	"github.com/rs/zerolog"
 )
 
@@ -43,18 +43,6 @@ type AtomicConfig struct {
 }
 
 type atomicScopeKey struct{}
-
-// Echo's Stream method otherwise hides its io.Copy behind ordinary response
-// writes, making it indistinguishable from a fully buffered response writer.
-type atomicContext struct {
-	echo.Context
-
-	buffer *atomicBuffer
-}
-
-func (c *atomicContext) Stream(int, string, io.Reader) error {
-	return c.buffer.fail(fmt.Errorf("%w: streaming", errAtomicResponse))
-}
 
 // NewAtomic buffers participating responses until their database transaction completes.
 // Install recovery outside this middleware. Handlers must retain the request context,
@@ -87,7 +75,7 @@ func NewAtomic(database TransactionStarter, config AtomicConfig) (echo.Middlewar
 	}
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			if !methods[c.Request().Method] || (config.Skipper != nil && config.Skipper(c)) {
 				return next(c)
 			}
@@ -107,11 +95,16 @@ func nilStarter(database TransactionStarter) bool {
 	}
 }
 
-func runAtomic(c echo.Context, next echo.HandlerFunc, database TransactionStarter, config AtomicConfig) error {
+func runAtomic(c *echo.Context, next echo.HandlerFunc, database TransactionStarter, config AtomicConfig) error {
 	request := c.Request()
+	replayWriter := c.Response()
 
-	response := c.Response()
-	if response.Committed || request.Context().Value(atomicScopeKey{}) != nil {
+	replayResponse, unwrapErr := echo.UnwrapResponse(replayWriter)
+	if unwrapErr != nil {
+		return atomicFailure(c, fmt.Errorf("atomic unwrap response: %w", unwrapErr))
+	}
+
+	if replayResponse.Committed || request.Context().Value(atomicScopeKey{}) != nil {
 		return atomicFailure(c, errAtomicScope)
 	}
 
@@ -119,19 +112,18 @@ func runAtomic(c echo.Context, next echo.HandlerFunc, database TransactionStarte
 	if err != nil {
 		return atomicFailure(c, fmt.Errorf("atomic begin: %w", err))
 	}
-	// Copy the entire value, including Echo's private hook slices. Keep the same
-	// response pointer so hooks which captured it continue observing staged state.
-	original := *response
-	buffer := newAtomicBuffer(response.Header(), config.MaxResponseBytes)
-	response.Writer = buffer
+
+	buffer := newAtomicBuffer(replayWriter.Header(), config.MaxResponseBytes)
+	stagedResponse := echo.NewResponse(buffer, c.Logger())
+	stagingWriter := &atomicStagingWriter{response: stagedResponse, buffer: buffer}
+	c.SetResponse(stagingWriter)
 
 	c.SetRequest(request.WithContext(context.WithValue(ctx, atomicScopeKey{}, true)))
 
 	finished := false
 
 	defer func() {
-		*response = original
-		c.SetResponse(response)
+		c.SetResponse(replayWriter)
 		c.SetRequest(request)
 
 		if !finished {
@@ -142,13 +134,13 @@ func runAtomic(c echo.Context, next echo.HandlerFunc, database TransactionStarte
 		}
 	}()
 
-	handlerErr := next(&atomicContext{Context: c, buffer: buffer})
-	if handlerErr == nil && !response.Committed && buffer.err == nil {
-		if response.Status == 0 {
-			response.Status = http.StatusOK
-		}
+	handlerErr := next(c)
+	if c.Response() != stagingWriter {
+		_ = buffer.fail(fmt.Errorf("%w: response writer replaced", errAtomicResponse))
+	}
 
-		response.WriteHeader(response.Status)
+	if handlerErr == nil && !stagedResponse.Committed && buffer.err == nil {
+		stagedResponse.WriteHeader(http.StatusOK)
 	}
 
 	validationErr := buffer.validate()
@@ -180,25 +172,27 @@ func runAtomic(c echo.Context, next echo.HandlerFunc, database TransactionStarte
 		}
 	}
 
-	// Replay through the original writer (including outer BodyDump wrappers),
-	// bypassing Echo's Write methods so response hooks run only during staging.
-	*response = original
-	copyAtomicHeaders(response.Header(), buffer.snapshot)
-	response.Status = buffer.status
-	response.Committed = true
-	response.Writer.WriteHeader(buffer.status)
-	n, deliveryErr := response.Writer.Write(buffer.body.Bytes())
+	// Restore and replay once through the complete outer response chain. Inner
+	// hooks observed staged writes; outer hooks observe this coalesced delivery.
+	c.SetResponse(replayWriter)
+	c.SetRequest(request)
+	copyAtomicHeaders(replayWriter.Header(), buffer.snapshot)
+	replayWriter.WriteHeader(buffer.status)
 
-	response.Size = int64(n)
-	if deliveryErr == nil && n != buffer.body.Len() {
-		deliveryErr = io.ErrShortWrite
+	var deliveryErr error
+
+	if buffer.body.Len() > 0 {
+		var n int
+
+		n, deliveryErr = replayWriter.Write(buffer.body.Bytes())
+		if deliveryErr == nil && n != buffer.body.Len() {
+			deliveryErr = io.ErrShortWrite
+		}
 	}
 
 	if deliveryErr != nil {
 		atomicLog(c, deliveryErr, "atomic response delivery after transaction completion failed")
 	}
-	// The deferred restoration retains final metadata for outer middleware.
-	original = *response
 
 	return nil
 }
@@ -215,12 +209,12 @@ func atomicRollback(ctx context.Context, tx pgx.Tx, timeout time.Duration) error
 	return err
 }
 
-func atomicFailure(c echo.Context, err error) error {
+func atomicFailure(c *echo.Context, err error) error {
 	atomicLog(c, err, "atomic request failed")
-	return echo.NewHTTPError(http.StatusInternalServerError)
+	return echo.NewHTTPError(http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError))
 }
 
-func atomicLog(c echo.Context, err error, message string) {
+func atomicLog(c *echo.Context, err error, message string) {
 	log := zerolog.Ctx(c.Request().Context())
 	if log.GetLevel() == zerolog.Disabled {
 		fallback := logger.NewComponentLogger(c.Request().Context(), "atomic")

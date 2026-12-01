@@ -14,7 +14,7 @@ type Configuration struct {
 }
 
 // NewConfiguration sets conf from env
-func NewConfiguration(conf interface{}, prefixes ...string) error {
+func NewConfiguration(conf any, prefixes ...string) error {
 	prefix := ""
 
 	err := LoadDotEnv()
@@ -26,12 +26,15 @@ func NewConfiguration(conf interface{}, prefixes ...string) error {
 		prefix = prefixes[0]
 	}
 
-	if err := envconfig.Process(prefix, conf); err != nil {
+	err = envconfig.Process(prefix, conf)
+	if err != nil {
 		_ = envconfig.Usage(prefix, conf)
 
 		return err
 	}
-	if err := validateRequiredStrings(conf); err != nil {
+
+	err = validateRequiredStrings(conf)
+	if err != nil {
 		return err
 	}
 
@@ -42,9 +45,11 @@ func LoadDotEnv() error {
 	envPath := os.Getenv("ENV_FILE")
 
 	var err error
+
 	if envPath == "" {
 		// if .env exists
-		if _, err1 := os.Stat(".env"); err1 == nil {
+		_, statErr := os.Stat(".env")
+		if statErr == nil {
 			err = godotenv.Load(".env")
 		}
 	} else {
@@ -58,6 +63,7 @@ func LoadDotEnv() error {
 	return nil
 }
 
+//nolint:ireturn // The generic API returns the caller-selected configuration type.
 func Parse[T any](prefixes ...string) (T, error) {
 	var t T
 	return t, NewConfiguration(&t, prefixes...)

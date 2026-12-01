@@ -36,11 +36,11 @@ replace github.com/global-torque/go-common/misc/v2 v2.0.1 => ./misc
 
 replace github.com/global-torque/go-common/orm/v2 v2.0.1 => ./orm
 
-replace github.com/global-torque/go-common/queue/v2 v2.0.1 => ./queue
+replace github.com/global-torque/go-common/queue/v3 v3.0.0 => ./queue
 
 replace github.com/global-torque/go-common/response/v2 v2.0.1 => ./response
 
-replace github.com/global-torque/go-common/server/v2 v2.0.1 => ./server
+replace github.com/global-torque/go-common/server/v3 v3.0.0 => ./server
 
 replace github.com/global-torque/go-common/tests/v2 v2.0.1 => ./tests
 
