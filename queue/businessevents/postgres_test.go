@@ -520,17 +520,20 @@ func requireStoredEvent(
 ) {
 	t.Helper()
 
-	var aggregateType, aggregateID, eventType, payload string
-	var occurredAt time.Time
-	require.NoError(t, queryer.QueryRow(ctx, `SELECT aggregatetype, aggregateid, type, payload::text, occurred_at
+	var id, aggregateType, aggregateID, eventType, payload string
+	var occurredAt, createdAt, updatedAt time.Time
+	require.NoError(t, queryer.QueryRow(ctx, `SELECT id::text, aggregatetype, aggregateid, type, payload::text, occurred_at, created_at, updated_at
 		FROM public.business_events WHERE id=$1::uuid`, expected.ID).Scan(
-		&aggregateType, &aggregateID, &eventType, &payload, &occurredAt,
+		&id, &aggregateType, &aggregateID, &eventType, &payload, &occurredAt, &createdAt, &updatedAt,
 	))
+	require.Equal(t, expected.ID, id)
 	require.Equal(t, expected.ObjectName, aggregateType)
 	require.Equal(t, expected.ObjectName+":"+expected.ObjectRef, aggregateID)
 	require.Equal(t, string(expected.Action), eventType)
 	require.JSONEq(t, string(expectedPayload), payload)
 	require.True(t, expected.OccurredAt.Equal(occurredAt), "stored occurred_at %s differs from event occurred_at %s", occurredAt, expected.OccurredAt)
+	require.False(t, createdAt.IsZero())
+	require.True(t, createdAt.Equal(updatedAt), "new row timestamps differ: created_at=%s updated_at=%s", createdAt, updatedAt)
 }
 
 func redactSecrets(message string, secrets ...string) string {
