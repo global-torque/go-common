@@ -41,7 +41,7 @@ jobs:
         env:
           PUBSUB_PROJECT_ID: webdevelop-live
       postgres:
-        image: cr.webdevelop.pro/global-torque/postgres@sha256:8ce1de1be42f15c10950b3bb19acfb8639d6b74020fa5b8dff9a0164b38eea96
+        image: cr.webdevelop.pro/global-torque/postgres:latest-dev
         credentials:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
@@ -68,9 +68,8 @@ jobs:
           registry: cr.webdevelop.pro
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-      # Canonical migration image from migration-service revision
-      # bdd03788479236ac92b4c0cd155e158d77bdad48. Its embedded migration tree
-      # was verified byte-for-byte against that revision.
+      # Canonical migration image from migration-service latest-dev.
+      # The apply and check commands below validate its embedded migration tree.
       - name: Apply canonical migrations
         run: |
           docker run --rm --network host --entrypoint sh \
@@ -92,7 +91,7 @@ jobs:
             -e LOG_FORMAT=txt \
             -e MIGRATION_DIR=/app/migrations/ \
             -e MIGRATION_RUNTIME_ROLE=invest_user \
-            cr.webdevelop.pro/webdevelop-pro/migration-service@sha256:6659f480fed21acfde88b3f6b900474315c2ce645ca1a70d6a6d9c057e593124 \
+            cr.webdevelop.pro/webdevelop-pro/migration-service:latest-dev \
             -ec '
               /app/app --apply-only=true
               set +e

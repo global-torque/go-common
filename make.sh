@@ -176,7 +176,7 @@ run_lint() {
   fi
   module_dirs | while IFS= read -r module_dir; do
     # shellcheck disable=SC2086
-    (cd "$module_dir" && golangci-lint -c "$WORK_DIR/.golangci.yml" run $fix "$@")
+    (cd "$module_dir" && GOWORK=off golangci-lint -c "$WORK_DIR/.golangci.yml" run $fix "$@")
   done
 }
 
