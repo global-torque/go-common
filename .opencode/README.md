@@ -1,12 +1,16 @@
-# go-common agents
+# Go Common agents
 
-Project-local OpenCode subagents for shared Go module work. Start a new session
-or reload agent discovery after editing these files. The primary agent owns
-scope, requirements, delegation, acceptance, and final reporting. These roles
-are leaves and do not launch other agents. Read `AGENTS.md` and applicable
-skills before using a role. Preserve unrelated worktree changes. Source changes
-do not authorize publishing tags, pushing images, changing consumers, or
-deploying services.
+This catalog assigns repository policy for shared Go modules. Read `AGENTS.md` and applicable shared-parent skills before using a role. Preserve unrelated worktree changes. Source changes do not authorize publishing tags, pushing images, changing consumers, or deploying services.
+
+## Repository role policy
+
+The workspace [shared agent definitions](../../.opencode/agents/) own the 17 shared prompts and defaults. This catalog owns local guidance and specialist ownership. A same-name local definition specializes the shared role; otherwise use the workspace definition. Keep project model and permission overrides in `.opencode/opencode.jsonc`. Do not copy shared prompts into this repository.
+
+| Retained local specialist | Ownership |
+| --- | --- |
+| `check` | Go module checks |
+| `review-fast`, `review-deep`, `review-skeptic` | Local Go module review specialists |
+| `spec-implementer`, `spec-verifier` | OpenSpec authoring and independent specification review |
 
 | Role | Use |
 | --- | --- |
@@ -20,11 +24,4 @@ deploying services.
 | `fix-review`, `fix-architect`, `fixer`, `verify` | Triage, approve, apply, and verify review remediation |
 | `spec-implementer`, `spec-verifier` | Author and independently check task or OpenSpec artifacts |
 
-Run focused checks from each affected module. Use root `./make.sh vet` and
-`./make.sh test` for repository-wide validation. Default `./make.sh lint` is
-read-only; read-only roles must not use explicit `./make.sh lint --fix`. Checks requiring PostgreSQL, the
-Pub/Sub emulator, tools, or consumer repositories are **BLOCKED**, not passed.
-For senior work, require an independent `architecture-review` Accept before
-implementation and conformance review after checks. Use only the roles warranted
-by the task. These roles inherit the selected model and project permissions
-unless overridden locally.
+Run focused checks from each affected module. Use root `./make.sh vet` and `./make.sh test` for repository-wide validation. Default `./make.sh lint` is read-only; read-only roles must not use explicit `./make.sh lint --fix`. Checks requiring PostgreSQL, the Pub/Sub emulator, tools, or consumer repositories are **BLOCKED**, not passed. For senior work, require an independent `architecture-review` Accept before implementation and conformance review after checks. Use only the roles warranted by the task. These roles inherit the selected model and project permissions unless overridden locally.
