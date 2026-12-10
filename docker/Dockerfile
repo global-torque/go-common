@@ -1,4 +1,4 @@
-FROM public.ecr.aws/docker/library/golang:1.27.3-alpine3.23
+FROM public.ecr.aws/docker/library/golang:1.27.4-alpine3.23
 
 ARG GIT_COMMIT=unspecified
 ARG BUILD_DATE=unspecified

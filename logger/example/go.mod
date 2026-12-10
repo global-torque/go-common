@@ -5,7 +5,7 @@ go 1.25.0
 require (
 	github.com/global-torque/go-common/logger/v2 v2.0.1
 	github.com/global-torque/go-common/verser/v2 v2.0.1
-	github.com/labstack/echo/v5 v5.4.2
+	github.com/labstack/echo/v5 v5.4.7
 	github.com/pkg/errors v0.9.1
 )
 
