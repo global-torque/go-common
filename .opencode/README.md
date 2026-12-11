@@ -4,11 +4,11 @@ This catalog assigns repository policy for shared Go modules. Read `AGENTS.md` a
 
 ## Repository role policy
 
-The workspace [shared agent definitions](../../.opencode/agents/) own the 17 shared prompts and defaults. This catalog owns local guidance and specialist ownership. A same-name local definition specializes the shared role; otherwise use the workspace definition. Keep project model and permission overrides in `.opencode/opencode.jsonc`. Do not copy shared prompts into this repository.
+The workspace [shared agent definitions](../../.opencode/agents/) own shared prompts and defaults. This catalog owns local guidance and specialist ownership. A same-name local definition specializes the shared role; otherwise use the workspace definition. Keep project model and permission overrides in `.opencode/opencode.jsonc`. Do not copy shared prompts into this repository.
 
 | Retained local specialist | Ownership |
 | --- | --- |
-| `check` | Go module checks |
+| `check` | Optional module-specific Go check specialist |
 | `review-fast`, `review-deep`, `review-skeptic` | Local Go module review specialists |
 | `spec-implementer`, `spec-verifier` | OpenSpec authoring and independent specification review |
 
@@ -18,7 +18,8 @@ The workspace [shared agent definitions](../../.opencode/agents/) own the 17 sha
 | `architecture`, `architecture-review` | Proposal and independent review for complex shared contracts |
 | `implementor-junior`, `implementor-middle` | Narrow one-module or coupled multi-module implementation |
 | `implementor-senior`, `implementor-very-senior` | Complex or authorized cross-repository work after independent design acceptance |
-| `check`, `devops-check` | Module checks and CI/Docker/publication-wiring verification |
+| `golang-check` | Canonical Go source checks assigned by `AGENTS.md` |
+| `devops-check` | CI, Docker, and publication-wiring checks |
 | `review`, `review-fast`, `review-deep`, `review-skeptic`, `review-consensus` | Independent source review and finding reconciliation |
 | `test-value-review` | Check regression value of added tests |
 | `fix-review`, `fix-architect`, `fixer`, `verify` | Triage, approve, apply, and verify review remediation |
