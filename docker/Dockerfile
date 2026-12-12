@@ -1,13 +1,13 @@
-FROM public.ecr.aws/docker/library/golang:1.27.4-alpine3.23
+FROM public.ecr.aws/docker/library/golang:1.27.5-alpine3.24
 
 ARG GIT_COMMIT=unspecified
 ARG BUILD_DATE=unspecified
 ARG SERVICE_NAME=unspecified
 ARG REPOSITORY=unspecified
 ARG VERSION
-ARG GOLANGCI_LINT_VERSION=v2.14.0
-ARG GOSEC_VERSION=v2.22.10
-ARG GCI_VERSION=v0.13.7
+ARG GOLANGCI_LINT_VERSION=v2.16.0
+ARG GOSEC_VERSION=v2.30.0
+ARG GCI_VERSION=v0.14.0
 
 ENV GOPATH=/go
 ENV GOCACHE=/go/build-cache

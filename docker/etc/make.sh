@@ -18,7 +18,7 @@ lstrip() {
 
 WORK_DIR=$(pwd)
 cd $WORK_DIR
-GOLANGCI_LINT_VERSION=v2.14.0
+GOLANGCI_LINT_VERSION=v2.16.0
 
 # if company name not set - try to get it from the path$
 if [ -z "${COMPANY_NAME}" ]; then
@@ -76,9 +76,9 @@ install)
   echo "golang global dependencies"
   curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin $GOLANGCI_LINT_VERSION
   go install github.com/go-swagger/go-swagger/cmd/swagger@latest
-  go install github.com/securego/gosec/v2/cmd/gosec@latest
+  go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
   go install github.com/cosmtrek/air@latest
-  go install github.com/daixiang0/gci@latest
+  go install github.com/daixiang0/gci@v0.14.0
 
   echo "set up pre-commit hook and make.sh file"
   self_update;

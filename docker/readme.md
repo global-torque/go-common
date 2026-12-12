@@ -40,8 +40,8 @@ Docker build args:
 - `GOSEC_VERSION`
 - `GCI_VERSION`
 
-The image currently uses Go `1.27.4` on Alpine and installs
-`golangci-lint` `2.14.0`, `gosec`, and `gci`. Repository lint uses the
+The image uses Go `1.27.5` on Alpine `3.24` and installs `golangci-lint`
+`2.16.0`, `gosec` `2.30.0`, and `gci` `0.14.0`. Repository lint uses the
 standard baseline; stricter lint debt is handled separately.
 
 ## Wiring Pattern

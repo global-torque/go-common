@@ -129,7 +129,7 @@ func (db *DB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 func (db *DB) SendBatch(ctx context.Context, batch *pgx.Batch) pgx.BatchResults {
 	scope, err := db.scope(ctx)
 	if err != nil {
-		return failedBatch{err: err}
+		return pgx.FailedBatchResults(batch, err)
 	}
 
 	if scope != nil {
@@ -224,10 +224,3 @@ func (db *DB) Ping(ctx context.Context) error {
 type failedRow struct{ err error }
 
 func (r failedRow) Scan(...any) error { return r.err }
-
-type failedBatch struct{ err error }
-
-func (b failedBatch) Exec() (pgconn.CommandTag, error) { return pgconn.CommandTag{}, b.err }
-func (b failedBatch) Query() (pgx.Rows, error)         { return nil, b.err }
-func (b failedBatch) QueryRow() pgx.Row                { return failedRow(b) }
-func (b failedBatch) Close() error                     { return b.err }
