@@ -10,6 +10,7 @@ import (
 	"cloud.google.com/go/pubsub/v2/apiv1/pubsubpb"
 	"github.com/global-torque/go-common/configurator/v2"
 	"github.com/global-torque/go-common/logger/v2"
+	"github.com/googleapis/gax-go/v2"
 	"google.golang.org/api/option"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -129,11 +130,25 @@ func (b *Client) CreateSubscription(ctx context.Context, name, topic string) (*p
 }
 
 func (b *Client) TopicExist(ctx context.Context, topic string) (bool, error) {
+	return b.topicExist(ctx, topic)
+}
+
+// TopicExistNoRetry reports whether a topic exists without retrying the
+// metadata lookup. Use it for bounded health checks.
+func (b *Client) TopicExistNoRetry(ctx context.Context, topic string) (bool, error) {
+	return b.topicExist(ctx, topic, gax.WithRetry(nil))
+}
+
+func (b *Client) topicExist(ctx context.Context, topic string, opts ...gax.CallOption) (bool, error) {
 	if b.client == nil {
 		return false, ErrNotConnected
 	}
 
-	_, err := b.client.TopicAdminClient.GetTopic(ctx, &pubsubpb.GetTopicRequest{Topic: b.topicPath(topic)})
+	_, err := b.client.TopicAdminClient.GetTopic(
+		ctx,
+		&pubsubpb.GetTopicRequest{Topic: b.topicPath(topic)},
+		opts...,
+	)
 	if err == nil {
 		return true, nil
 	}
@@ -146,13 +161,25 @@ func (b *Client) TopicExist(ctx context.Context, topic string) (bool, error) {
 }
 
 func (b *Client) SubscriptionExist(ctx context.Context, sub string) (bool, error) {
+	return b.subscriptionExist(ctx, sub)
+}
+
+// SubscriptionExistNoRetry reports whether a subscription exists without
+// retrying the metadata lookup. Use it for bounded health checks.
+func (b *Client) SubscriptionExistNoRetry(ctx context.Context, sub string) (bool, error) {
+	return b.subscriptionExist(ctx, sub, gax.WithRetry(nil))
+}
+
+func (b *Client) subscriptionExist(ctx context.Context, sub string, opts ...gax.CallOption) (bool, error) {
 	if b.client == nil {
 		return false, ErrNotConnected
 	}
 
-	_, err := b.client.SubscriptionAdminClient.GetSubscription(ctx, &pubsubpb.GetSubscriptionRequest{
-		Subscription: b.subscriptionPath(sub),
-	})
+	_, err := b.client.SubscriptionAdminClient.GetSubscription(
+		ctx,
+		&pubsubpb.GetSubscriptionRequest{Subscription: b.subscriptionPath(sub)},
+		opts...,
+	)
 	if err == nil {
 		return true, nil
 	}

@@ -30,6 +30,9 @@ deliveries.
 - `(*PubSubListener).Start(ctx)`
 - `(*PubSubListener).Close()`
 - `(*PubSubListener).AddRoutes(routes)`
+- `(*PubSubListener).RouteStates()`
+- `(*PubSubListener).TopicExist(ctx, topic)`
+- `(*PubSubListener).SubscriptionExist(ctx, subscription)`
 
 ## Configuration
 
@@ -60,6 +63,16 @@ Valid route names are exactly:
 
 - `webhooks`
 - `messages`
+
+## Route State and Existence Checks
+
+`RouteStates` returns a synchronized copy in configured route order. Each entry contains its topic, subscription, and local listener-loop state. `RouteStartup` precedes the first receive attempt. `RouteRunning` means subscription lookup succeeded and the listener is about to call `Receive`; it does not confirm streaming connectivity, message receipt, or delivery. The Pub/Sub client can retry internally while the state remains `RouteRunning`. `RouteReconnecting` means the outer loop is retrying after a receive attempt returned an error. `RouteStopped` means the outer listener loop exited. Mutating the returned slice does not change listener state.
+
+`PubSubListener.TopicExist` and `SubscriptionExist` make one metadata lookup without retrying. Not-found returns `(false, nil)`; other errors are returned. Pass a deadline in the context when the lookup needs a time bound.
+
+The corresponding `pclient.Client.TopicExistNoRetry` and `SubscriptionExistNoRetry` methods also make one metadata lookup. Existing `pclient.Client.TopicExist` and `SubscriptionExist` methods keep their retry behavior.
+
+`pclient.Client.ListenRawMsgsWithOnConnected` and `ListenWebhooksWithOnConnected` preserve the existing listener behavior and invoke the supplied callback after subscription lookup succeeds, immediately before calling `Subscriber.Receive`. The callback does not confirm streaming connectivity, message receipt, or delivery. Existing listener methods remain available and unchanged for callers that do not need the callback.
 
 ## Deduplication
 
