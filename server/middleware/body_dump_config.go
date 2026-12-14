@@ -13,7 +13,8 @@ func FileAndHealtchCheckSkipper(c *echo.Context) bool {
 	// skip healthcheck requests
 	// ToDo
 	// CreateConfig to ignore log URLS
-	if c.Request().URL.Path == "/healthcheck" || c.Request().URL.Path == "/metrics" {
+	switch c.Request().URL.Path {
+	case "/healthcheck", "/health/alive", "/health/ready", "/metrics":
 		return true
 	}
 	// do not dump body for multipart requests

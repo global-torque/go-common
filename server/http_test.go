@@ -12,11 +12,14 @@ import (
 
 	"github.com/global-torque/go-common/logger/v2"
 	"github.com/global-torque/go-common/response/v2"
+	"github.com/global-torque/go-common/server/v3/healthcheck"
 	"github.com/global-torque/go-common/server/v3/middleware"
+	"github.com/global-torque/go-common/server/v3/route"
 	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
 )
 
 func setServerTestEnv(t *testing.T) {
@@ -200,6 +203,99 @@ func TestNewServerCORS(t *testing.T) {
 			require.Contains(t, response.Header().Get(echo.HeaderAccessControlAllowHeaders), tc.wantHeaders)
 			require.Contains(t, response.Body.String(), tc.wantBody)
 		})
+	}
+}
+
+func TestHealthcheckSwitchAndReadinessOptIn(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		enabled    string
+		wantStatus int
+		wantBody   string
+	}{
+		{name: "enabled by default", enabled: "true", wantStatus: http.StatusOK, wantBody: "OK"},
+		{name: "disabled", enabled: "false", wantStatus: http.StatusNotFound},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setServerTestEnv(t)
+			t.Setenv("HTTP_HEALTHCHECK", test.enabled)
+
+			srv, err := NewServer()
+			require.NoError(t, err)
+
+			healthcheck := httptest.NewRecorder()
+			srv.Echo.ServeHTTP(healthcheck, httptest.NewRequest(http.MethodGet, "/healthcheck", nil))
+			require.Equal(t, test.wantStatus, healthcheck.Code)
+			if test.wantStatus == http.StatusOK {
+				require.Equal(t, test.wantBody, healthcheck.Body.String())
+			}
+
+			for _, path := range []string{"/health/alive", "/health/ready"} {
+				response := httptest.NewRecorder()
+				srv.Echo.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+				require.Equal(t, http.StatusNotFound, response.Code)
+			}
+		})
+	}
+}
+
+func TestReadinessErrorsAndRequestDataAreNotLogged(t *testing.T) {
+	setServerTestEnv(t)
+	t.Setenv("HTTP_BODY_DUMP", "true")
+	t.Setenv("HTTP_REQUEST_LOGGER", "true")
+
+	srv, err := NewServer()
+	require.NoError(t, err)
+	var logs strings.Builder
+	srv.log = logger.NewLogger(t.Context(), "test", "trace", &logs)
+	AddDefaultMiddlewares(srv)
+
+	var configurators []route.Configurator
+	app := fx.New(
+		healthcheck.Provide(),
+		fx.Provide(fx.Annotate(
+			func() healthcheck.Check {
+				return healthcheck.Check{
+					Name:     "database",
+					Required: true,
+					Check: func(context.Context) error {
+						return errors.New("https://rpc.private.example/path credential=secret account=private-id provider-body")
+					},
+				}
+			},
+			fx.ResultTags(`group:"health_checks"`),
+		)),
+		fx.Invoke(func(in route.ConfiguratorIn) {
+			configurators = in.Configurators
+		}),
+		fx.NopLogger,
+	)
+	require.NoError(t, app.Err())
+	require.Len(t, configurators, 1)
+	srv.InitRoutes(configurators[0])
+
+	request := httptest.NewRequest(
+		http.MethodGet,
+		"/health/ready?access_token=url-secret",
+		strings.NewReader("private-request-body"),
+	)
+	response := httptest.NewRecorder()
+	srv.Echo.ServeHTTP(response, request)
+
+	require.Equal(t, http.StatusServiceUnavailable, response.Code)
+	for _, privateValue := range []string{
+		"rpc.private.example",
+		"credential=secret",
+		"account=private-id",
+		"provider-body",
+		"url-secret",
+		"private-request-body",
+		`"message":"request"`,
+		"incoming request",
+		"outcoming request",
+	} {
+		require.NotContains(t, response.Body.String(), privateValue)
+		require.NotContains(t, logs.String(), privateValue)
 	}
 }
 

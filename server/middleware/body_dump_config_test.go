@@ -26,3 +26,23 @@ func TestBodyDumpHandlerLogsHandlerError(t *testing.T) {
 	require.Contains(t, logs.String(), sentinel.Error())
 	require.Contains(t, logs.String(), "request completed with error")
 }
+
+func TestFileAndHealtchCheckSkipperSkipsEveryHealthPath(t *testing.T) {
+	for _, path := range []string{
+		"/healthcheck",
+		"/health/alive",
+		"/health/ready",
+		"/metrics",
+	} {
+		t.Run(path, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, path, nil)
+			ctx := echo.New().NewContext(request, httptest.NewRecorder())
+
+			require.True(t, FileAndHealtchCheckSkipper(ctx))
+		})
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/resource", nil)
+	ctx := echo.New().NewContext(request, httptest.NewRecorder())
+	require.False(t, FileAndHealtchCheckSkipper(ctx))
+}

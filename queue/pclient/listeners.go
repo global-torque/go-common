@@ -98,21 +98,38 @@ func (b *Client) ListenRawMsgs(
 	subscription, topic string,
 	callback func(ctx context.Context, msg Message) error,
 ) error {
+	return b.ListenRawMsgsWithOnConnected(ctx, subscription, topic, callback, nil)
+}
+
+// ListenRawMsgsWithOnConnected behaves like ListenRawMsgs and calls onConnected after
+// subscription lookup succeeds, immediately before calling Subscriber.Receive. The
+// callback does not confirm streaming connectivity, message receipt, or delivery.
+func (b *Client) ListenRawMsgsWithOnConnected(
+	ctx context.Context,
+	subscription, topic string,
+	callback func(ctx context.Context, msg Message) error,
+	onConnected func(),
+) error {
 	sub, err := b.getSubscriptionRetry(ctx, subscription, topic)
 	if err != nil {
 		return err
 	}
 
-	return b.listenRawGoroutine(ctx, callback, sub)
+	return b.listenRawGoroutine(ctx, callback, sub, onConnected)
 }
 
 func (b *Client) listenRawGoroutine(
 	ctx context.Context,
 	callback func(ctx context.Context, msg Message) error,
 	sub *gpubsub.Subscriber,
+	onConnected func(),
 ) error {
 	// Start consuming messages from the subscription
 	b.log.Trace().Msgf("connected to subscription %s listen messages", sub.ID())
+
+	if onConnected != nil {
+		onConnected()
+	}
 
 	err := sub.Receive(ctx, func(ctx context.Context, msg *gpubsub.Message) {
 		if !verifyDeliveryAttempt(msg) {
@@ -158,21 +175,38 @@ func (b *Client) ListenWebhooks(
 	topic string,
 	callback func(ctx context.Context, msg Webhook) error,
 ) error {
+	return b.ListenWebhooksWithOnConnected(ctx, subscription, topic, callback, nil)
+}
+
+// ListenWebhooksWithOnConnected behaves like ListenWebhooks and calls onConnected after
+// subscription lookup succeeds, immediately before calling Subscriber.Receive. The
+// callback does not confirm streaming connectivity, message receipt, or delivery.
+func (b *Client) ListenWebhooksWithOnConnected(
+	ctx context.Context,
+	subscription, topic string,
+	callback func(ctx context.Context, msg Webhook) error,
+	onConnected func(),
+) error {
 	sub, err := b.getSubscriptionRetry(ctx, subscription, topic)
 	if err != nil {
 		return err
 	}
 
-	return b.listenWebhookGoroutine(ctx, callback, sub)
+	return b.listenWebhookGoroutine(ctx, callback, sub, onConnected)
 }
 
 func (b *Client) listenWebhookGoroutine(
 	ctx context.Context,
 	callback func(ctx context.Context, msg Webhook) error,
 	sub *gpubsub.Subscriber,
+	onConnected func(),
 ) error {
 	// Start consuming messages from the subscription
 	b.log.Trace().Msgf("connected to subscription %s listen for webhooks", sub.ID())
+
+	if onConnected != nil {
+		onConnected()
+	}
 
 	err := sub.Receive(ctx, func(ctx context.Context, msg *gpubsub.Message) {
 		if !verifyDeliveryAttempt(msg) {

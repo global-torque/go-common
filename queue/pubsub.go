@@ -45,14 +45,41 @@ type Deduper interface {
 	MarkFailed(ctx context.Context, service, msgID, lastErr string) error
 }
 
+// ListenerState describes the outer listener loop's local setup and receive-attempt phase.
+// It does not confirm streaming connectivity, message receipt, or delivery. The Pub/Sub
+// client can retry internally while the local state remains RouteRunning.
+type ListenerState string
+
+const (
+	// RouteStartup means the listener has not started its first local receive attempt.
+	RouteStartup ListenerState = "startup"
+	// RouteRunning means subscription lookup succeeded and the listener is about to call
+	// Receive. It does not confirm a live stream or message receipt.
+	RouteRunning ListenerState = "running"
+	// RouteReconnecting means the outer loop is retrying after a receive attempt returned an error.
+	RouteReconnecting ListenerState = "reconnecting"
+	// RouteStopped means the outer listener loop has exited.
+	RouteStopped ListenerState = "stopped"
+)
+
+// RouteState reports a configured Pub/Sub route's local listener-loop state. It does not
+// report confirmed streaming connectivity, message receipt, or delivery progress.
+type RouteState struct {
+	Topic        string
+	Subscription string
+	State        ListenerState
+}
+
 type PubSubListener struct {
-	log     logger.Logger
-	routes  []PubSubRoute
-	client  *pclient.Client
-	deduper Deduper
-	service string
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
+	log         logger.Logger
+	routes      []PubSubRoute
+	client      *pclient.Client
+	deduper     Deduper
+	service     string
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
+	stateMu     sync.RWMutex
+	routeStates []RouteState
 }
 
 type PubSubRoute struct {
@@ -143,8 +170,9 @@ func (p *PubSubListener) Start(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	p.cancel = cancel
 
-	for _, b := range p.routes {
+	for i, b := range p.routes {
 		br := b
+		routeIndex := i
 
 		switch br.Name {
 		case "webhooks":
@@ -154,8 +182,17 @@ func (p *PubSubListener) Start(ctx context.Context) error {
 			go func() {
 				defer p.wg.Done()
 
-				p.runListener(ctx, br.Name, br.Subscription, func(ctx context.Context) error {
-					return p.client.ListenWebhooks(ctx, br.Subscription, br.Topic, cb)
+				p.runListener(ctx, routeIndex, br.Name, br.Subscription, func(
+					ctx context.Context,
+					onConnected func(),
+				) error {
+					return p.client.ListenWebhooksWithOnConnected(
+						ctx,
+						br.Subscription,
+						br.Topic,
+						cb,
+						onConnected,
+					)
 				})
 			}()
 		case "messages":
@@ -164,8 +201,17 @@ func (p *PubSubListener) Start(ctx context.Context) error {
 			go func() {
 				defer p.wg.Done()
 
-				p.runListener(ctx, br.Name, br.Subscription, func(ctx context.Context) error {
-					return p.client.ListenRawMsgs(ctx, br.Subscription, br.Topic, br.MsgsListener)
+				p.runListener(ctx, routeIndex, br.Name, br.Subscription, func(
+					ctx context.Context,
+					onConnected func(),
+				) error {
+					return p.client.ListenRawMsgsWithOnConnected(
+						ctx,
+						br.Subscription,
+						br.Topic,
+						br.MsgsListener,
+						onConnected,
+					)
 				})
 			}()
 		}
@@ -216,10 +262,14 @@ func reconnectWindowDur() time.Duration {
 //nolint:funcorder // Keep reconnect behavior adjacent to its timing policy and lifecycle methods.
 func (p *PubSubListener) runListener(
 	ctx context.Context,
+	routeIndex int,
 	name, subscription string,
-	listen func(context.Context) error,
+	listen func(context.Context, func()) error,
 ) {
+	defer p.setRouteState(routeIndex, RouteStopped)
+
 	var failingSince time.Time
+	attempt := 0
 
 	for {
 		select {
@@ -228,9 +278,18 @@ func (p *PubSubListener) runListener(
 		default:
 		}
 
+		state := RouteStartup
+		if attempt > 0 {
+			state = RouteReconnecting
+		}
+		p.setRouteState(routeIndex, state)
+		attempt++
+
 		start := time.Now()
 
-		err := listen(ctx)
+		err := listen(ctx, func() {
+			p.setRouteState(routeIndex, RouteRunning)
+		})
 		if err == nil {
 			// Graceful stop (context cancelled).
 			return
@@ -239,6 +298,8 @@ func (p *PubSubListener) runListener(
 		if ctx.Err() != nil {
 			return
 		}
+
+		p.setRouteState(routeIndex, RouteReconnecting)
 
 		// A listener that stayed up for a while before failing is a transient
 		// drop, not a missing subscription: restart the outage window.
@@ -278,7 +339,64 @@ func (p *PubSubListener) runListener(
 func (p *PubSubListener) AddRoutes(routes []PubSubRoute) error {
 	p.routes = append(p.routes, routes...)
 
+	p.stateMu.Lock()
+	for _, route := range routes {
+		p.routeStates = append(p.routeStates, RouteState{
+			Topic:        route.Topic,
+			Subscription: route.Subscription,
+			State:        RouteStartup,
+		})
+	}
+	p.stateMu.Unlock()
+
 	return nil
+}
+
+// RouteStates returns a synchronized copy of the configured route states in
+// their original order.
+func (p *PubSubListener) RouteStates() []RouteState {
+	if p == nil {
+		return nil
+	}
+
+	p.stateMu.RLock()
+	defer p.stateMu.RUnlock()
+
+	states := make([]RouteState, len(p.routeStates))
+	copy(states, p.routeStates)
+
+	return states
+}
+
+// TopicExist reports whether a topic exists without retrying the metadata
+// lookup.
+func (p *PubSubListener) TopicExist(ctx context.Context, topic string) (bool, error) {
+	if p == nil || p.client == nil {
+		return false, pclient.ErrNotConnected
+	}
+
+	return p.client.TopicExistNoRetry(ctx, topic)
+}
+
+// SubscriptionExist reports whether a subscription exists without retrying
+// the metadata lookup.
+func (p *PubSubListener) SubscriptionExist(ctx context.Context, subscription string) (bool, error) {
+	if p == nil || p.client == nil {
+		return false, pclient.ErrNotConnected
+	}
+
+	return p.client.SubscriptionExistNoRetry(ctx, subscription)
+}
+
+func (p *PubSubListener) setRouteState(routeIndex int, state ListenerState) {
+	p.stateMu.Lock()
+	defer p.stateMu.Unlock()
+
+	if routeIndex < 0 || routeIndex >= len(p.routeStates) {
+		return
+	}
+
+	p.routeStates[routeIndex].State = state
 }
 
 func attemptOf(a *int) int {
