@@ -4,6 +4,8 @@
 
 This repository is a multi-module Go library for shared Global Torque service plumbing. Use it before adding custom config loading, logging, HTTP server/error mapping, validation, PostgreSQL setup, Pub/Sub helpers, test actions, or lightweight ORM code in a dependent service.
 
+Before planning, implementing, testing, or reviewing Go changes, every agent must load and apply the `golang-pro` skill in its own session. For module changes, read the affected module's documentation and source.
+
 ## Repository Model
 
 - There is no single root Go module. Discover modules with `find . -name go.mod -not -path './.git/*' | sort`.
