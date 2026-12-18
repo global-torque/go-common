@@ -4,13 +4,9 @@ This catalog assigns repository policy for shared Go modules. Read `AGENTS.md` a
 
 ## Repository role policy
 
-The workspace [shared agent definitions](../../.opencode/agents/) own shared prompts and defaults. This catalog owns local guidance and specialist ownership. A same-name local definition specializes the shared role; otherwise use the workspace definition. Keep project model and permission overrides in `.opencode/opencode.jsonc`. Do not copy shared prompts into this repository.
+The workspace [shared agent definitions](../../.opencode/agents/) are the only prompt definitions. This catalog documents their use for this repository. Keep project model and permission overrides in `.opencode/opencode.jsonc`; do not add application-local prompt files or copy shared prompts.
 
-| Retained local specialist | Ownership |
-| --- | --- |
-| `check` | Optional module-specific Go check specialist |
-| `review-fast`, `review-deep`, `review-skeptic` | Local Go module review specialists |
-| `spec-implementer`, `spec-verifier` | OpenSpec authoring and independent specification review |
+Repository-specific module and testing procedures remain in `AGENTS.md`. Project-specific agent settings belong in `.opencode/opencode.jsonc`, not local prompt files.
 
 | Role | Use |
 | --- | --- |
@@ -23,6 +19,7 @@ The workspace [shared agent definitions](../../.opencode/agents/) own shared pro
 | `review`, `review-fast`, `review-deep`, `review-skeptic`, `review-consensus` | Independent source review and finding reconciliation |
 | `test-value-review` | Check regression value of added tests |
 | `fix-review`, `fix-architect`, `fixer`, `verify` | Triage, approve, apply, and verify review remediation |
-| `spec-implementer`, `spec-verifier` | Author and independently check task or OpenSpec artifacts |
+| [spec-implementer](../../.opencode/agents/spec-implementer.md) | Author authorized Markdown tasks and OpenSpec artifacts |
+| `spec-verifier` | Independently check OpenSpec artifacts |
 
 Run focused checks from each affected module. Use root `./make.sh vet` and `./make.sh test` for repository-wide validation. Default `./make.sh lint` is read-only; read-only roles must not use explicit `./make.sh lint --fix`. Checks requiring PostgreSQL, the Pub/Sub emulator, tools, or consumer repositories are **BLOCKED**, not passed. For senior work, require an independent `architecture-review` Accept before implementation and conformance review after checks. Use only the roles warranted by the task. These roles inherit the selected model and project permissions unless overridden locally.
