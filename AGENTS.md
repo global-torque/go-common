@@ -10,6 +10,8 @@ Use these modules before creating service-local configuration, logging, HTTP ser
 
 General Go design and testing rules live in the `golang-pro` skill. This guide defines module ownership, public contracts, checks, and release controls.
 
+For technical decisions or edits, every role, including architecture and technical reviewers, must follow the shared [framework documentation and skill evidence rule](../AGENTS.md#framework-documentation-and-skill-evidence) in its own session. Read `../.agents/skills/golang-pro/references/go-common-v2.md`, the affected component's local README, and the exact module source. Treat each component as independently versioned. When making compatibility claims for a consumer, inspect that consumer's `go.mod` and the API source selected by its pinned version; workspace replacements are not proof of the published contract.
+
 The root `go.work` is the workspace entry point, but there is no root Go module. Run package commands from the affected module directory.
 
 ## Non-Negotiable Rules
