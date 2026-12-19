@@ -27,6 +27,10 @@ DTOs and Echo middleware for Google Pub/Sub push subscription HTTP requests.
 `PushRequest.DeliveryAttempt` is top-level on the push envelope. It is not
 inside `PushMessage`.
 
+## Retries and redelivery
+
+See the [queue retry and redelivery guide](../readme.md#retries-and-redelivery) for response ACK/NACK behavior, failed processing, delivery attempts, and Pub/Sub backoff.
+
 ## Wiring Pattern
 
 ```go
