@@ -29,6 +29,10 @@ Version 3 uses Echo v5.5.0. `MaxAttempts` now wraps handlers with `*echo.Context
 `PushRequest.DeliveryAttempt` is top-level on the push envelope. It is not
 inside `PushMessage`.
 
+## Retries and redelivery
+
+See the [queue retry and redelivery guide](../readme.md#retries-and-redelivery) for response ACK/NACK behavior, failed processing, delivery attempts, and Pub/Sub backoff.
+
 ## Wiring Pattern
 
 ```go

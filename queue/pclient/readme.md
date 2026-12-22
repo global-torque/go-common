@@ -69,6 +69,10 @@ Raw-message callbacks receive the Pub/Sub ordering key in
 `Message.OrderingKey`, alongside attributes, publish time, and delivery
 attempt.
 
+## Retries and redelivery
+
+See the [queue retry and redelivery guide](../readme.md#retries-and-redelivery) for callback ACK/NACK behavior, processing failures, delivery attempts, and the difference between subscription retry policy and listener reconnection.
+
 ## Testing
 
 Integration tests require:

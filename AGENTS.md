@@ -19,6 +19,8 @@ The root `go.work` is the workspace entry point, but there is no root Go module.
 - Do not change sibling repositories, publish module tags, push commits, build images, or deploy without explicit authorization.
 - Do not claim a check passed when its database, emulator, credentials, tools, or consumer repository were unavailable. Report it as `BLOCKED` or `NOT RUN`.
 
+Before planning, implementing, testing, or reviewing Go changes, every agent must load and apply the `golang-pro` skill in its own session. For module changes, read the affected module's documentation and source.
+
 ## Repository Model
 
 - There is no root Go module. Each component directory has its own `go.mod`.
