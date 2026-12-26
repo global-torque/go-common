@@ -77,6 +77,7 @@ err = database.QueryRow(ctx, "select name from users where id=$1", id).Scan(&nam
 `BeginScope` starts one root transaction and returns its context and transaction handle.
 Pass the returned context into every repository call and commit or roll back the handle when work finishes.
 The server module's `middleware.NewAtomic` manages this lifecycle for Echo requests.
+For opted-in Pub/Sub callbacks, see the [queue transaction guide](../queue/readme.md#transactions) for scope ownership and version requirements.
 
 `Exec`, `Query`, `QueryRow`, `SendBatch`, and `CopyFrom` automatically use the scoped transaction.
 `Begin` and zero-option `BeginTx` create pgx savepoints. Existing `orm.WithTx` calls therefore work inside a scope;

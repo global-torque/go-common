@@ -23,3 +23,5 @@ Repository-specific module and testing procedures remain in `AGENTS.md`. Project
 | `spec-verifier` | Independently check OpenSpec artifacts |
 
 Run focused checks from each affected module. Use root `./make.sh vet` and `./make.sh test` for repository-wide validation. Default `./make.sh lint` is read-only; read-only roles must not use explicit `./make.sh lint --fix`. Checks requiring PostgreSQL, the Pub/Sub emulator, tools, or consumer repositories are **BLOCKED**, not passed. For senior work, require an independent `architecture-review` Accept before implementation and conformance review after checks. Use only the roles warranted by the task. These roles inherit the selected model and project permissions unless overridden locally.
+
+For Pub/Sub transaction changes, verify the [transaction guide](../queue/readme.md#transactions), its pull and push links, and the [DB scope guide](../db/readme.md#transaction-scopes) against the implemented API and relevant pinned versions.

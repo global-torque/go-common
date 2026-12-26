@@ -7,6 +7,7 @@ require (
 	github.com/cenkalti/backoff/v4 v4.3.0
 	github.com/global-torque/go-common/configurator/v2 v2.0.1
 	github.com/global-torque/go-common/context/v2 v2.0.1
+	github.com/global-torque/go-common/db/v2 v2.1.0
 	github.com/global-torque/go-common/httputils/v2 v2.0.1
 	github.com/global-torque/go-common/logger/v2 v2.0.1
 	github.com/global-torque/go-common/tests/v2 v2.0.1

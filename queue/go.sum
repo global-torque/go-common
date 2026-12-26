@@ -40,6 +40,8 @@ github.com/global-torque/go-common/configurator/v2 v2.0.1 h1:tZAyjrRd+l/rLjQeCDQ
 github.com/global-torque/go-common/configurator/v2 v2.0.1/go.mod h1:1guUksnyWFV8QN+3vakUC8s995H8VgRJ8CDIZk81Vq0=
 github.com/global-torque/go-common/context/v2 v2.0.1 h1:SXk6ywqPfuhns5ltGabNqJVf4rFZuTjYLcikxjfMoTw=
 github.com/global-torque/go-common/context/v2 v2.0.1/go.mod h1:0ph3Uhga88Uf0JPom6mkhbUdXu+WrHi0zIGHVrms7ps=
+github.com/global-torque/go-common/db/v2 v2.1.0 h1:1P1FxDTRziIO9C71MrWLl22aWs8sdq57+hfMhyH97zU=
+github.com/global-torque/go-common/db/v2 v2.1.0/go.mod h1:v9HxV910HHDFd1SbsYgj7wpypRROkHOMvCxaOC/7IoQ=
 github.com/global-torque/go-common/httputils/v2 v2.0.1 h1:tVfXYdpEwRIXjAc48LlgI5CKdQUwgp4BU70gnA8t818=
 github.com/global-torque/go-common/httputils/v2 v2.0.1/go.mod h1:c8P6BPvpbu8xfazgbMs711l6KQ4GJC9ElOQ5ip4LDLU=
 github.com/global-torque/go-common/logger/v2 v2.0.1 h1:r0Kqgk6GGdn+xmLD/HKV77hW6UaiZJVblw7G0Ffx89I=

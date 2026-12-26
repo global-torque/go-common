@@ -40,3 +40,21 @@ func TestReceivedMessagePreservesTransportOrderingKey(t *testing.T) {
 		t.Fatalf("Attributes = %#v", got.Attributes)
 	}
 }
+
+func TestVerifyDeliveryAttempt(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		attempt *int
+		want    bool
+	}{
+		{name: "unknown", want: true},
+		{name: "limit", attempt: new(10), want: true},
+		{name: "above limit", attempt: new(11), want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := verifyDeliveryAttempt(&gpubsub.Message{DeliveryAttempt: tc.attempt}); got != tc.want {
+				t.Fatalf("verifyDeliveryAttempt() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

@@ -69,7 +69,8 @@ find . -name go.mod -not -path './.git/*' | sort
 - `server/v3/route` defines route groups. The route field is `Handler`, not the older `Handle` spelling.
 - `server/v3/middleware` owns shared request metadata, logging, auth parsing, body dump, and recovery mechanisms. Service authorization policy stays in the consuming service.
 - The default health endpoint only returns `200 OK` with `OK`; it is not a dependency readiness check.
-- `queue/v3` owns pull listeners and route dispatch. Route names are exactly `webhooks`, `events`, or `messages`. Deduplication stays service-owned behind `queue.Deduper`.
+- `queue/v3` owns pull listeners and route dispatch. Route names are exactly `webhooks` or `messages`. Deduplication stays service-owned behind `queue.Deduper`.
+- `queue/v3/middleware` owns opted-in Pub/Sub callback transactions. Follow the [transaction guide](queue/readme.md#transactions) and verify the consumer's pinned version.
 - `queue/v3/pclient` owns direct Pub/Sub topic, subscription, publish, and pull operations. Listener callbacks return `nil` to acknowledge and an error to retry.
 - `queue/v3/pubsubpush` owns push-envelope DTOs and max-attempt middleware. `DeliveryAttempt` is on `PushRequest`, not `PushMessage`. The middleware rewinds the body before passing the request onward.
 - `queue/v3/qtests` is emulator-only test infrastructure. It is not production Pub/Sub code.

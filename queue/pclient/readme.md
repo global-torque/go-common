@@ -73,6 +73,8 @@ attempt.
 
 See the [queue retry and redelivery guide](../readme.md#retries-and-redelivery) for callback ACK/NACK behavior, processing failures, delivery attempts, and the difference between subscription retry policy and listener reconnection.
 
+See [transactions](../readme.md#transactions) for database and external mutation boundaries.
+
 ## Testing
 
 Integration tests require:

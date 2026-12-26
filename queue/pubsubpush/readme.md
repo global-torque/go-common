@@ -33,6 +33,8 @@ inside `PushMessage`.
 
 See the [queue retry and redelivery guide](../readme.md#retries-and-redelivery) for response ACK/NACK behavior, failed processing, delivery attempts, and Pub/Sub backoff.
 
+See [transactions](../readme.md#transactions) for database and external mutation boundaries.
+
 ## Wiring Pattern
 
 ```go
