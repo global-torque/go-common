@@ -21,6 +21,8 @@ The root `go.work` is the workspace entry point, but there is no root Go module.
 
 Before planning, implementing, testing, or reviewing Go changes, every agent must load and apply the `golang-pro` skill in its own session. For module changes, read the affected module's documentation and source.
 
+For technical decisions or edits, every role, including architecture and technical reviewers, must follow the shared framework documentation and skill evidence rule in its own session. Read the `golang-pro` skill's `references/go-common-v2.md` reference, the affected component's local README, and the exact module source. Treat each component as independently versioned. When making compatibility claims for a consumer, inspect that consumer's `go.mod` and the API source selected by its pinned version; workspace replacements are not proof of the published contract.
+
 ## Repository Model
 
 - There is no root Go module. Each component directory has its own `go.mod`.
@@ -139,3 +141,19 @@ GOWORK=off go mod download -json <module>@<version>
 
 - Update consumers only after the published module resolves to the intended commit. Local `go.work` or `replace` success does not prove publication.
 - Treat the Docker builder image as a separate release artifact. Verify CI, image tags, platforms, and dependency-cache changes through `devops-check`.
+
+## Agent responsibilities
+
+Resolve agents and skills by ID through OpenCode discovery. Read references relative to the loaded skill's base directory.
+
+| Step or responsibility | Agent source |
+| --- | --- |
+| Primary-owned steps and decisions | `primary`: [AGENTS.md](./AGENTS.md) |
+| Research report required before complexity assessment | `scout` |
+| Approved review remediation | `fixer` |
+| Specialist review (optional) | `review` |
+| Independent report synthesis | `review-consensus` |
+| Repository verifications | `golang-check` for Go, `devops-check` for delivery |
+| Execute required checks | `golang-check` for Go, `devops-check` for delivery |
+| Review-fix verification only | `verify` |
+| Test-value review | `test-value-review` |
