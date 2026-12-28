@@ -366,6 +366,89 @@ func TestReadBoundedReplay(t *testing.T) {
 	}
 }
 
+func TestOversizedResponsePrefixOptIn(t *testing.T) {
+	timeout := fmt.Errorf("body: %w", context.DeadlineExceeded)
+	for _, tc := range []struct {
+		name, data, reason, prefix, tail string
+		readErr                          error
+		reads                            int
+	}{
+		{"bounded prefix", "abcdef", "too_large", "abc", "def", nil, 1},
+		{"early EOF", "ab", "too_large", "ab", "", nil, 2},
+		{"simultaneous timeout", "abc", "read_error", "abc", "", timeout, 1},
+	} {
+		for _, readerPolicy := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/reader=%t", tc.name, readerPolicy), func(t *testing.T) {
+				body := &resultReader{data: []byte(tc.data), err: tc.readErr}
+				var final loghttp.Event
+				var redactions int
+				cfg := config(func() loghttp.Observer {
+					return &observer{finish: func(_ context.Context, e loghttp.Event) error {
+						final = e
+						return nil
+					}}
+				})
+				cfg.CaptureOversizedPrefix = true
+				cfg.ResponseLimit = func(int) int64 { return 3 }
+				if readerPolicy {
+					cfg.Redact = nil
+					cfg.RedactReader = func(e loghttp.Event, r io.Reader) (loghttp.Fields, error) {
+						if e.StatusCode != nil {
+							redactions++
+							if e.Body != nil || r != nil {
+								t.Error("omitted response exposed to reader redactor")
+							}
+						}
+						return e.Fields, nil
+					}
+				} else {
+					cfg.Redact = func(e loghttp.Event) (loghttp.Fields, error) {
+						if e.StatusCode != nil {
+							redactions++
+							if len(e.Body) != 0 {
+								t.Errorf("omitted response exposed to redactor: %q", e.Body)
+							}
+						}
+						return e.Fields, nil
+					}
+				}
+				base := roundTripFunc(func(*http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: 502, Body: body, ContentLength: 6}, nil
+				})
+				resp, err := transport(t, base, cfg).RoundTrip(request(t, ""))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if body.reads != tc.reads || body.closed || resp.ContentLength != 6 {
+					t.Errorf("reads=%d closed=%v length=%d", body.reads, body.closed, resp.ContentLength)
+				}
+				if redactions != 1 || final.StatusCode == nil || *final.StatusCode != 502 || final.TransportFailed ||
+					!final.BodyOmitted || string(final.BodyOmission) != tc.reason || len(final.Body) != 0 ||
+					final.Timeout != (tc.readErr != nil) {
+					t.Errorf("redactions=%d event=%+v", redactions, final)
+				}
+				if tc.readErr != nil && final.ErrorType != fmt.Sprintf("%T", tc.readErr) {
+					t.Errorf("error type=%q", final.ErrorType)
+				}
+				got, readErr := loghttp.ReadBounded(resp.Body, 3)
+				if string(got) != tc.prefix || readErr != tc.readErr {
+					t.Errorf("prefix=%q err=%v", got, readErr)
+				}
+				if body.closed {
+					t.Error("ReadBounded closed caller body")
+				}
+				tail, err := io.ReadAll(resp.Body)
+				if err != nil || string(tail) != tc.tail {
+					t.Errorf("tail=%q err=%v", tail, err)
+				}
+				if err := resp.Body.Close(); err != nil || !body.closed {
+					t.Errorf("close=%v closed=%v", err, body.closed)
+				}
+			})
+		}
+	}
+}
+
 type idleTransport struct{ closed bool }
 
 func (i *idleTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, nil }

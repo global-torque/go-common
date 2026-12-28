@@ -46,6 +46,8 @@ The caller supplies `NewObserver`, exactly one of `Redact` or `RedactReader`, an
 
 Response capture reads synchronously before returning to the caller. Enable it only for bounded responses and disable it for streaming endpoints. Captured bytes and read errors are replayed to the caller; closing the response still closes the original body. This wrapper does not implement retries.
 
+Known oversized responses are not read by default and are omitted as `too_large`. Set `CaptureOversizedPrefix` to read at most the positive response limit into the replay body for the caller. The prefix is never provided to the redactor or observer. A non-EOF read error takes precedence as `read_error`; otherwise the omission remains `too_large`, including an early EOF.
+
 `Event.BodyOmission` identifies an omitted body as `absent`, `disabled`, `non_replayable`, `too_large`, `incomplete`, `read_error`, `close_error`, `upgrade`, or `redaction_failed`. An empty reason means the body was captured. `BodyOmitted` mirrors this reason. `ErrorType` identifies an observed error using its Go type, and `Timeout` and `Canceled` classify wrapped errors. A response body read error retains the HTTP status and does not set `TransportFailed` unless the base transport failed.
 
 Use `loghttp.ReadBounded(resp.Body, limit)` inside provider middleware before `http.Client` wraps the body to transfer a captured replay prefix without another full copy. It reads at most the limit, leaves any remaining bytes available, preserves read errors, and does not close the body. The caller must close it. `CloseIdleConnections` forwards to the base transport when supported.

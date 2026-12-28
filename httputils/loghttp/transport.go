@@ -71,6 +71,9 @@ type Config struct {
 	NewObserver func() Observer
 	// ResponseLimit selects the response capture limit in bytes. Nonpositive disables capture.
 	ResponseLimit func(status int) int64
+	// CaptureOversizedPrefix reads a bounded replay prefix for known oversized responses.
+	// The body remains omitted from observation. The default false performs no read.
+	CaptureOversizedPrefix bool
 	// RequestLimit limits replayable request capture in bytes. Zero disables capture.
 	RequestLimit int64
 	// MetadataLimit is an aggregate metadata byte budget based on original values,
@@ -181,22 +184,24 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			switch {
 			case limit <= 0:
 				finish.omit(BodyDisabled)
-			case resp.ContentLength > limit:
+			case resp.ContentLength > limit && !t.cfg.CaptureOversizedPrefix:
 				finish.omit(BodyTooLarge)
 			default:
 				data, readErr, complete := capture(resp.Body, limit, resp.ContentLength)
 				resp.Body = &replayBody{prefix: data, body: resp.Body, err: readErr}
-				if complete {
-					responseBody = data
-					finish.BodyOmitted = false
-					finish.BodyOmission = ""
-				} else if readErr != nil && readErr != io.EOF {
+				if readErr != nil && readErr != io.EOF {
 					t.diagnostic("response_body")
 					finish.omit(BodyReadError)
 					if err == nil {
 						finish.classify(req.Context(), readErr)
 						message = readErr.Error()
 					}
+				} else if resp.ContentLength > limit {
+					finish.omit(BodyTooLarge)
+				} else if complete {
+					responseBody = data
+					finish.BodyOmitted = false
+					finish.BodyOmission = ""
 				} else {
 					finish.omit(BodyIncomplete)
 				}
