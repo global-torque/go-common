@@ -419,6 +419,9 @@ func TestOversizedResponsePrefixOptIn(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				if string(body.data) != tc.tail {
+					t.Errorf("unread tail after RoundTrip=%q want=%q", body.data, tc.tail)
+				}
 				if body.reads != tc.reads || body.closed || resp.ContentLength != 6 {
 					t.Errorf("reads=%d closed=%v length=%d", body.reads, body.closed, resp.ContentLength)
 				}
