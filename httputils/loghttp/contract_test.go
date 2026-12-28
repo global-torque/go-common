@@ -7,8 +7,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/global-torque/go-common/httputils/v2/loghttp"
 )
@@ -67,17 +69,120 @@ func TestNilObserverDelegatesWithoutCapture(t *testing.T) {
 	cfg.Diagnostic = func(s string) { diagnostics = append(diagnostics, s) }
 	cfg.Redact = func(e loghttp.Event) (loghttp.Fields, error) { t.Error("unexpected redaction"); return e.Fields, nil }
 	body := &resultReader{data: []byte("response")}
-	base := roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Body: body, ContentLength: 8}, nil
+	expected := &http.Response{StatusCode: 200, Body: body, ContentLength: 8}
+	var baseCalls int
+	base := roundTripFunc(func(got *http.Request) (*http.Response, error) {
+		baseCalls++
+		if got != r {
+			t.Error("base received a different request")
+		}
+		return expected, nil
 	})
 	resp, err := transport(t, base, cfg).RoundTrip(r)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
+	if baseCalls != 1 || resp != expected || resp.Body != body {
+		t.Errorf("base calls=%d response identity=%v body identity=%v", baseCalls, resp == expected, resp.Body == body)
+	}
 	if calls != 0 || body.reads != 0 || len(diagnostics) != 1 || diagnostics[0] != "observer" {
 		t.Errorf("capture calls=%d reads=%d diagnostic=%v", calls, body.reads, diagnostics)
 	}
+}
+
+func TestTransportContextCauseClassification(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		timeout, canceled bool
+	}{
+		{"cancel cause", false, true},
+		{"timeout cause", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entered := make(chan struct{})
+			release := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				close(entered)
+				<-release
+			}))
+			defer server.Close()
+			defer close(release)
+			cause := errors.New("unique " + tc.name)
+			var ctx context.Context
+			var cancel func()
+			if tc.timeout {
+				ctx, cancel = context.WithTimeoutCause(context.Background(), 3*time.Second, cause)
+			} else {
+				var cancelCause context.CancelCauseFunc
+				ctx, cancelCause = context.WithCancelCause(context.Background())
+				cancel = func() { cancelCause(cause) }
+			}
+			defer cancel()
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var final loghttp.Event
+			var finishes int
+			cfg := config(func() loghttp.Observer {
+				return &observer{finish: func(_ context.Context, e loghttp.Event) error {
+					final = e
+					finishes++
+					return nil
+				}}
+			})
+			var underlyingErr error
+			standard := http.DefaultTransport.(*http.Transport).Clone()
+			defer standard.CloseIdleConnections()
+			base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				resp, err := standard.RoundTrip(r)
+				underlyingErr = err
+				return resp, err
+			})
+			tr := transport(t, base, cfg)
+			done := make(chan error, 1)
+			go func() {
+				_, err := tr.RoundTrip(req)
+				done <- err
+			}()
+			select {
+			case <-entered:
+			case err := <-done:
+				t.Fatalf("request ended before reaching endpoint: %v", err)
+			}
+			if !tc.timeout {
+				cancel()
+			}
+			err = <-done
+			if err != cause || err != underlyingErr || context.Cause(ctx) != cause {
+				t.Errorf("err=%v underlying=%v cause=%v", err, underlyingErr, context.Cause(ctx))
+			}
+			if finishes != 1 || !final.TransportFailed || final.Timeout != tc.timeout || final.Canceled != tc.canceled {
+				t.Errorf("finishes=%d event=%+v", finishes, final)
+			}
+		})
+	}
+	t.Run("unrelated error with canceled context", func(t *testing.T) {
+		cause := errors.New("cancellation cause")
+		other := errors.New("unrelated transport error")
+		ctx, cancel := context.WithCancelCause(context.Background())
+		cancel(cause)
+		var final loghttp.Event
+		var finishes int
+		cfg := config(func() loghttp.Observer {
+			return &observer{finish: func(_ context.Context, e loghttp.Event) error {
+				final = e
+				finishes++
+				return nil
+			}}
+		})
+		base := roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, other })
+		_, err := transport(t, base, cfg).RoundTrip(request(t, "").WithContext(ctx))
+		if err != other || context.Cause(ctx) != cause || finishes != 1 || !final.TransportFailed || final.Timeout || final.Canceled {
+			t.Errorf("err=%v cause=%v finishes=%d event=%+v", err, context.Cause(ctx), finishes, final)
+		}
+	})
 }
 
 func TestErrorClassification(t *testing.T) {

@@ -152,7 +152,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	var requestErr error
 	start.Body, start.BodyOmission, requestErr = t.requestBody(req)
 	start.BodyOmitted = start.BodyOmission != ""
-	start.classify(requestErr)
+	start.classify(req.Context(), requestErr)
 	if err := observer.Start(req.Context(), t.redact(start)); err != nil {
 		t.diagnostic("start")
 	}
@@ -160,7 +160,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := t.base.RoundTrip(req)
 	finish := Event{TransportFailed: err != nil}
 	finish.omit(BodyAbsent)
-	finish.classify(err)
+	finish.classify(req.Context(), err)
 	var responseBody []byte
 	var header http.Header
 	var message string
@@ -194,7 +194,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 					t.diagnostic("response_body")
 					finish.omit(BodyReadError)
 					if err == nil {
-						finish.classify(readErr)
+						finish.classify(req.Context(), readErr)
 						message = readErr.Error()
 					}
 				} else {
@@ -216,7 +216,7 @@ func (e *Event) omit(reason BodyOmission) {
 	e.BodyOmitted = reason != ""
 }
 
-func (e *Event) classify(err error) {
+func (e *Event) classify(ctx context.Context, err error) {
 	if err == nil {
 		return
 	}
@@ -224,6 +224,10 @@ func (e *Event) classify(err error) {
 	var networkErr net.Error
 	e.Timeout = errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &networkErr) && networkErr.Timeout())
 	e.Canceled = errors.Is(err, context.Canceled)
+	if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, context.Cause(ctx)) {
+		e.Timeout = e.Timeout || errors.Is(ctxErr, context.DeadlineExceeded)
+		e.Canceled = e.Canceled || errors.Is(ctxErr, context.Canceled)
+	}
 }
 
 // CloseIdleConnections forwards the request when the underlying transport supports it.
