@@ -13,6 +13,22 @@ import (
 	"github.com/global-torque/go-common/tests/v2"
 )
 
+// NewPushRequest wraps a message for push delivery without re-encoding its data.
+// The request shares the message's data, attributes and optional attempt.
+func NewPushRequest(subscription string, msg pclient.Message) pubsubpush.PushRequest {
+	return pubsubpush.PushRequest{
+		Subscription:    subscription,
+		DeliveryAttempt: msg.Attempt,
+		Message: pubsubpush.PushMessage{
+			MessageID:   msg.ID,
+			Data:        msg.Data,
+			Attributes:  msg.Attributes,
+			OrderingKey: msg.OrderingKey,
+			PublishTime: msg.PublishTime,
+		},
+	}
+}
+
 // SendPushWebhook emulates a Pub/Sub push delivery of a Webhook to the service
 // under test by POSTing a push envelope to its HTTP endpoint.
 //
@@ -37,14 +53,12 @@ func SendPushTo(host, port, path string, msg any, attrs map[string]string) tests
 			return fmt.Errorf("marshal push payload: %w", err)
 		}
 
-		envelope := pubsubpush.PushRequest{
-			Message: pubsubpush.PushMessage{
-				MessageID:   fmt.Sprintf("test-%d", time.Now().UnixNano()),
-				PublishTime: time.Now().UTC(),
-				Attributes:  attrs,
-				Data:        data,
-			},
-		}
+		envelope := NewPushRequest("", pclient.Message{
+			ID:          fmt.Sprintf("test-%d", time.Now().UnixNano()),
+			PublishTime: time.Now().UTC(),
+			Attributes:  attrs,
+			Data:        data,
+		})
 
 		body, err := json.Marshal(envelope)
 		if err != nil {

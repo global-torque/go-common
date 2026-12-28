@@ -25,7 +25,7 @@ Pub/Sub integration-test fixtures and actions for the shared table-test runner.
 - `FixturesManager.Close`
 - `SendPubSubEvent`
 - `SendPushWebhook`
-- `SendPushEvent`
+- `NewPushRequest(subscription, msg)` builds a `pubsubpush.PushRequest` from a `pclient.Message` without sending it. Pass the full subscription resource and the original payload bytes. The caller controls HTTP delivery and response assertions.
 - `SendPushTo`
 
 ## Configuration
