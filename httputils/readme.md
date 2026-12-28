@@ -10,6 +10,7 @@ and forwarded IP extraction.
 - Building JSON requests from a compact struct.
 - Building multipart upload requests for tests.
 - Sending requests and reading full response bodies.
+- [Logging outbound provider calls](#outbound-provider-logging) with bounded capture and redaction.
 - Extracting a client IP from common proxy headers.
 
 ## Do Not Use For
@@ -36,21 +37,29 @@ The default scheme is `http`, and the default content type is
 
 ## Wiring Pattern
 
-### Outbound provider observation
+### Outbound provider logging
 
-`loghttp.New(base, config)` wraps an explicitly supplied `http.RoundTripper`. Use the order HTTP client → provider middleware → `loghttp` → base transport, so `Finish` runs before provider validation or redirect handling rejects a response. Each round trip gets its own observer. `Start` runs before the base transport and `Finish` runs after it, including on transport errors. Both run synchronously with the original request context. Observation is best effort: even if `Start` fails, the request is sent once and `Finish` is attempted. Callback errors do not change the transport result and the wrapper does not retry.
+Import `github.com/global-torque/go-common/httputils/v2/loghttp`. Place the logger **inside provider middleware**:
 
-The caller supplies `NewObserver`, exactly one of `Redact` or `RedactReader`, and `ResponseLimit`. These shared callbacks and the optional `Diagnostic` callback must be safe for concurrent calls. A nil observer causes an `observer` diagnostic and delegates without capture. The caller owns provider-specific redaction and persistence. Authorization, Proxy-Authorization, Cookie, Set-Cookie, X-API-Key and API-Key headers are masked on cloned metadata before redaction, regardless of case. Other secrets, including URL and body data, remain the caller's responsibility. `Redact` receives independent body bytes. `RedactReader` receives a read-only reader borrowed only for the synchronous callback, with `Event.Body` nil. It must not retain the reader. A redaction error discards all fields and marks the body `redaction_failed`. Redaction cannot restore omitted body or metadata fields. Optional `Diagnostic` receives only a fixed stage name: `observer`, `start`, `finish`, `redact`, `request_body`, or `response_body`, not the underlying error.
+HTTP client → provider middleware → `loghttp.New(base, config)` → base transport
 
-`RequestLimit` and `MetadataLimit` are byte limits; zero disables that capture. `MetadataLimit` counts metadata string bytes plus one byte per header value. It is an omission budget, not a heap-memory bound. Request bodies are captured only through `GetBody`. `ResponseLimit` selects a byte limit by status; zero or a negative value disables response body capture. Incomplete bodies are omitted. An unknown-length body that reaches the exact capture limit without EOF is omitted. Metadata exceeding its aggregate limit is omitted.
+Responses travel in reverse. `Finish` sees the response before validation or redirect handling can discard it. Reuse the existing base transport and connection pool. If the client's transport is nil, pass `http.DefaultTransport`.
 
-Response capture reads synchronously before returning to the caller. Enable it only for bounded responses and disable it for streaming endpoints. Captured bytes and read errors are replayed to the caller; closing the response still closes the original body. This wrapper does not implement retries.
+**Configure `loghttp.Config`.** Shared callbacks must be safe for concurrent calls.
 
-Known oversized responses are not read by default and are omitted as `too_large`. Set `CaptureOversizedPrefix` to read at most the positive response limit into the replay body for the caller. The prefix is never provided to the redactor or observer. A non-EOF read error takes precedence as `read_error`; otherwise the omission remains `too_large`, including an early EOF.
+- `NewObserver`: create one observer per attempt. For `log_logs`, use `logs.NewHTTPObserver` from `github.com/webdevelop-pro/i-models/logs` with the business object and a positive completion timeout.
+- `Redact` or `RedactReader`: choose exactly one. `Redact` receives a copy. `RedactReader` borrows a reader for the callback only, or nil for omitted bodies. The transport masks common credential headers. Sanitize remaining headers, URLs, bodies, and error text. A redactor error discards all fields.
+- `RequestLimit` and `MetadataLimit`: set byte budgets. Zero disables capture. Request capture uses `GetBody` and leaves signed bytes untouched.
+- `ResponseLimit`: return a byte limit by HTTP status. Capture is synchronous. Return zero for streams and redirects that middleware rejects immediately.
+- `Diagnostic` (optional): log only the fixed stage name. See [transport.go](loghttp/transport.go) for stages and body omission reasons.
 
-`Event.BodyOmission` identifies an omitted body as `absent`, `disabled`, `non_replayable`, `too_large`, `incomplete`, `read_error`, `close_error`, `upgrade`, or `redaction_failed`. An empty reason means the body was captured. `BodyOmitted` mirrors this reason. `ErrorType` identifies an observed error using its Go type, and `Timeout` and `Canceled` classify wrapped errors. A response body read error retains the HTTP status and does not set `TransportFailed` unless the base transport failed.
+`Start` runs before sending. Even if it fails, the transport delegates once and calls `Finish`, including on network errors. Never retry a provider call because logging failed.
 
-Use `loghttp.ReadBounded(resp.Body, limit)` inside provider middleware before `http.Client` wraps the body to transfer a captured replay prefix without another full copy. It reads at most the limit, leaves any remaining bytes available, preserves read errors, and does not close the body. The caller must close it. `CloseIdleConnections` forwards to the base transport when supported.
+**Reuse the response bytes.** Call `loghttp.ReadBounded(resp.Body, limit)` in provider middleware before `http.Client` wraps the body for timeouts. Use the returned bytes for both validation and decoding. The helper transfers the captured prefix without another full copy, preserves read errors, and leaves the unread tail available. Close the body once and handle close errors.
+
+By default, capture skips responses whose declared length exceeds the limit. Enable `CaptureOversizedPrefix` only when the caller already needs that bounded read. The prefix stays out of logs. If the read fails, `Finish` records `read_error` instead of `too_large` and retains the HTTP status, error type, timeout, and cancellation flags.
+
+**Signed Turnkey example.** Turnkey enables `CaptureOversizedPrefix` with limits of 1 MiB for success, 4096 bytes for HTTP errors, and zero for redirects. For malformed JSON, its redactor emits the `redact` diagnostic and returns sanitized headers, `{"body_omission":"redaction_failed"}`, and a nil error. This preserves safe headers without logging raw or partial JSON.
 
 ### Request helpers
 
