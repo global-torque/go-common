@@ -62,8 +62,7 @@ find . -name go.mod -not -path './.git/*' | sort
 - `logger/v2` wraps zerolog. Use component loggers and shared context metadata. Caller fields appear only at debug or trace. The Google Cloud variant adds Error Reporting fields outside console output. `fxzerolog` is only the Fx event adapter.
 - `httputils/v2` supplies small HTTP and multipart request helpers plus forwarded IP normalization. Production clients that require retries, tracing, or custom policies must inject an appropriate `http.Client`.
 - `db/v2` owns pgx connection and pool setup, UTC sessions, query logging, retries, and PostgreSQL `LISTEN`. It supports PostgreSQL only. Use `db/dbtests` for real-database fixtures and assertions.
-- `orm/v2` supplies explicit Squirrel/pgx CRUD and transaction helpers. Keep domain callbacks and side effects out. Update and delete reject empty or tautological predicates. Generated IDs currently scan into `int`.
-- `orm/v2/pgtype` provides pgx v5-compatible legacy nullable wrappers. Prefer native pointers, pgx v5 types, or clear value objects for new models.
+- Local `orm/v3` supplies explicit Squirrel/pgx CRUD and transaction helpers. Keep domain callbacks and side effects out. Update and delete reject empty or tautological predicates. Generated IDs currently scan into `int`. Use native pointers, pgx v5 types, or clear value objects for nullable values.
 
 ### Runtime Transport Contracts
 

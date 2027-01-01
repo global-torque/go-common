@@ -1,10 +1,13 @@
 # orm
 
-Import path: `github.com/global-torque/go-common/orm/v2`
+Import path: `github.com/global-torque/go-common/orm/v3`
 
 Lightweight PostgreSQL helpers built on pgx and Squirrel. This is not a full
 ORM; it provides explicit CRUD helpers, a pure `Save` helper, transaction
 wrapping, and change tracking.
+
+Use native Go pointers or `github.com/jackc/pgx/v5/pgtype` for nullable
+PostgreSQL values. This module no longer provides nullable type wrappers.
 
 ## Use For
 

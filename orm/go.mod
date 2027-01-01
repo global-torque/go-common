@@ -1,4 +1,4 @@
-module github.com/global-torque/go-common/orm/v2
+module github.com/global-torque/go-common/orm/v3
 
 go 1.25.0
 
