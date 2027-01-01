@@ -34,8 +34,6 @@ replace github.com/global-torque/go-common/logger/example/v2 v2.0.1 => ./logger/
 
 replace github.com/global-torque/go-common/misc/v2 v2.0.1 => ./misc
 
-replace github.com/global-torque/go-common/orm/v2 v2.0.1 => ./orm
-
 replace github.com/global-torque/go-common/queue/v3 v3.0.0 => ./queue
 
 replace github.com/global-torque/go-common/response/v2 v2.0.1 => ./response
